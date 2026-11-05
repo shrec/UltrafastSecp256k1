@@ -888,7 +888,8 @@ public:
         auto pipe = runtime_->make_pipeline("bch_schnorr_verify_batch");
         if (!pipe.valid())
             return set_error(GpuError::Launch,
-                             "Metal: bch_schnorr_verify_batch kernel missing from loaded library");
+                             "Metal: bch_schnorr_verify_batch pipeline creation failed "
+                             "(the device compiler's reason is logged to stderr)");
 
         constexpr uint32_t kUnwritten = 0xFFFFFFFFu;
         auto* res_seed = static_cast<uint32_t*>(buf_res.contents());

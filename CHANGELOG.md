@@ -95,7 +95,12 @@ only gains functions (`UFSECP_ABI_VERSION` stays 4).
   - Kernels for CUDA (`src/cuda/include/bch_schnorr.cuh`), OpenCL and Metal:
     one thread per signature, two-block SHA-256 challenge, GLV Shamir, residue
     test on Y*Z and projective x check. Metal is code-complete but not
-    runtime-verified on Linux.
+    runtime-verified: the shader library builds, but on the GitHub macOS
+    runner's paravirtual GPU the `bch_schnorr_verify_batch` pipeline fails to
+    compile and the call returns a launch error. Apple Silicon validation is
+    pending (NF-2026-00048).
+  - `MetalRuntime::make_pipeline` now caches a failed pipeline compile instead
+    of repeating it on every call, and logs the full `NSError`.
   - Every item is checked against `ufsecp_bch_schnorr_verify` on valid and
     invalid inputs: `audit/test_gpu_ops_equivalence.cpp`, plus new
     `gpu_audit_runner` and `opencl_audit_runner` modules.

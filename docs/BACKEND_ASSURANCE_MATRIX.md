@@ -680,7 +680,10 @@ OpenCL). Non-canonical keys (x >= p) are masked invalid per item by the C ABI.
 Evidence: `audit/test_gpu_ops_equivalence.cpp` (GPU vs CPU per item, valid and
 every invalid class, mixed batch), `gpu_audit_runner` / `opencl_audit_runner`
 module `bch_schnorr_diff`. **Metal is code-complete but NOT runtime-verified**:
-Metal is not compiled on the Linux hosts. Throughput: not yet measured --
+the shader library builds on macOS CI, but the GitHub runner's paravirtual GPU
+fails to compile the `bch_schnorr_verify_batch` pipeline ("Compilation failed";
+the call returns a launch error), and no Apple Silicon run exists yet
+(NF-2026-00048). Throughput: not yet measured --
 benchmark required (`bench_gpu_abi_batch --ops bch_schnorr_verify` for end-to-end,
 `gpu_bench_unified` row "BCH Schnorr verify" for kernel-only).
 

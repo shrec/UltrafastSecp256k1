@@ -507,7 +507,11 @@ if(TARGET secp256k1_gpu_host AND (TARGET ufsecp_shared OR TARGET ufsecp_static))
     )
     target_compile_definitions(test_gpu_host_api_negative PRIVATE STANDALONE_TEST)
     add_test(NAME gpu_host_api_negative COMMAND test_gpu_host_api_negative)
-    set_tests_properties(gpu_host_api_negative PROPERTIES TIMEOUT 60)
+    # 60 s was a few seconds above this test's own cost on the macOS runner, where
+    # every Metal pipeline is compiled on first use: 50.58 s at 0fa76f6b. One more
+    # kernel (bch_schnorr_verify_batch, issue #466) took it past 60 s with no hang
+    # and no failing check. Same reasoning and budget as gpu_abi_gate above.
+    set_tests_properties(gpu_host_api_negative PROPERTIES TIMEOUT 300)
 
     # -- GPU backend matrix (enumerate + probe) --
     add_executable(test_gpu_backend_matrix test_gpu_backend_matrix.cpp)
@@ -518,7 +522,8 @@ if(TARGET secp256k1_gpu_host AND (TARGET ufsecp_shared OR TARGET ufsecp_static))
     )
     target_compile_definitions(test_gpu_backend_matrix PRIVATE STANDALONE_TEST)
     add_test(NAME gpu_backend_matrix COMMAND test_gpu_backend_matrix)
-    set_tests_properties(gpu_backend_matrix PROPERTIES TIMEOUT 60)
+    # 51.52 s on the macOS runner at 0fa76f6b; see gpu_host_api_negative.
+    set_tests_properties(gpu_backend_matrix PROPERTIES TIMEOUT 300)
 
     # -- ECDSA SNARK witness batch (eprint 2025/695) --
     add_executable(test_gpu_ecdsa_snark_witness test_gpu_ecdsa_snark_witness.cpp)
