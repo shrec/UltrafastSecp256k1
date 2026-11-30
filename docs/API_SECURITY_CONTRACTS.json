@@ -1,7 +1,7 @@
 {
   "version": "1.5.0",
-  "last_updated": "2026-11-02",
-  "update_note": "2026-11-02: CAAS residual-evidence refresh (automated: ci/refresh_residual_evidence.py in the caas-evidence-refresh lane, HEAD 9df529d7). Re-verified with python3 ci/check_api_contracts.py --json: PASS, 11 entries, no issues (entry structure, evidence tests and docs resolve, and no sensitive API/security source is changed without a contract update). The stamp records the re-verification, not a content edit, and does not replace the human review of an API change.",
+  "last_updated": "2026-11-30",
+  "update_note": "2026-11-30: CAAS residual-evidence refresh (automated: ci/refresh_residual_evidence.py in the caas-evidence-refresh lane, HEAD daba29bf). Re-verified with python3 ci/check_api_contracts.py --json: PASS, 11 entries, no issues (entry structure, evidence tests and docs resolve, and no sensitive API/security source is changed without a contract update). The stamp records the re-verification, not a content edit, and does not replace the human review of an API change.",
   "entries": [
     {
       "api": "ufsecp_schnorr_sign",

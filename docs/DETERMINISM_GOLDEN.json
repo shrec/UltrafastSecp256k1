@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-02T18:34:04.579112+00:00",
+  "generated_at": "2026-11-30T12:51:26.338242+00:00",
   "library": "out/ci-audit/include/ufsecp/libufsecp.so",
   "repeat": 5,
   "overall_pass": true,
