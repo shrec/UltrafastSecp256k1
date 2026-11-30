@@ -189,8 +189,10 @@ const LaneFieldKernels* lane_field_kernels(LaneBackend b) noexcept;
 // non-residue x rejected; BCH 2019: r >= p, s == 0, s >= n, a key prefix other
 // than 02/03, x >= p and an x with no curve point rejected). An entry the lane
 // path cannot represent (one of those rejects, an off-curve ECDSA key, a GLV
-// half wider than the lane slots) is decided by the scalar verifier. Zero
-// coefficients (ECDSA u1 == 0, Schnorr e == 0) stay in the lanes.
+// half wider than the lane slots) is decided by the scalar verifier -- except
+// the BCH x with no curve point, which the lane kernel itself rejects (see
+// bch_schnorr_verify_lanes). Zero coefficients (ECDSA u1 == 0, Schnorr
+// e == 0) stay in the lanes.
 // Inside the lanes, R = u1*G + u2*Q is a per-lane dual scalar
 // multiplication (src/cpu/src/lanes/group_lanes.hpp); a lane whose group
 // operations hit an exceptional case (equal or opposite operands, infinity) is
@@ -209,6 +211,7 @@ struct LaneVerifyStats {
     std::size_t prep_fallback = 0;         // decided by the scalar verifier at prep
     std::size_t exceptional_fallback = 0;  // flagged by the lane group ops, re-verified
     std::size_t scalar_only = 0;           // backend unavailable: scalar verifier
+    std::size_t scalar_tail = 0;           // BCH only: final group too small for a lane run
 };
 
 bool ecdsa_verify_lanes(const ECDSABatchEntry* entries, std::size_t n, bool* results,
@@ -218,11 +221,26 @@ bool schnorr_verify_lanes(const SchnorrBatchEntry* entries, std::size_t n, bool*
                           LaneBackend backend, LaneVerifyStats* stats = nullptr) noexcept;
 
 // BCH 2019 Schnorr (secp256k1/bch_schnorr.hpp; NOT BIP-340). The entries are in
-// wire form: the lanes path decompresses each 33-byte key itself (the root
-// whose parity the 02/03 prefix names), hashes e = SHA256(r || pubkey33 ||
-// msg32) mod n, and tests y(R) for a quadratic residue projectively (Euler's
-// criterion on Y*Z) next to X == r*Z^2. Called only directly: the BCH batch
-// verifiers (bch_schnorr_batch_verify and its twins) do not dispatch to it.
+// wire form and every key is parsed exactly once, here: the caller checks
+// only the bytes (r < p, 0 < s < n, prefix 02/03, x < p), and the lane kernel
+// decompresses the 33-byte key itself -- y = sqrt(x^3 + 7) by a fixed
+// exponent, the root whose parity the 02/03 prefix names, picked by lane
+// mask -- and ANDs an on-curve mask into the verdict, so a key whose x has no
+// curve point is a false lane verdict (counted in lane_verified), never a
+// fallback. It hashes e = SHA256(r || pubkey33 || msg32) mod n and tests y(R)
+// for a quadratic residue projectively (Euler's criterion on Y*Z) next to
+// X == r*Z^2. Called only directly: the BCH batch verifiers
+// (bch_schnorr_batch_verify and its twins) do not dispatch to it.
+//
+// Scalar tail (BCH only): when the final group of `lane_backend_width(backend)`
+// entries would run at most max(1, width/4) lanes -- whether because n leaves
+// that remainder, or because prep rejects emptied the group -- those entries
+// are verified one by one with bch_schnorr_verify instead, and counted in
+// LaneVerifyStats::scalar_tail. A lane run costs the same however many lanes
+// it fills, so a mostly idle one is slower than those few scalar verifies.
+// With width 8 that is a final group of 1 or 2 entries, with width 4 a final
+// group of 1; n == 1 therefore never reaches the lanes. Verdicts are
+// unaffected. ECDSA and BIP-340 have no tail rule.
 bool bch_schnorr_verify_lanes(const BchSchnorrBatchEntry* entries, std::size_t n, bool* results,
                               LaneBackend backend, LaneVerifyStats* stats = nullptr) noexcept;
 

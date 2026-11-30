@@ -141,12 +141,12 @@ struct LgLayout {
 };
 
 template <class F>
-static inline unsigned lg_all_lanes() noexcept {
+static SECP256K1_LANES_INLINE unsigned lg_all_lanes() noexcept {
     return (1u << F::kLanes) - 1u;
 }
 
 template <class F>
-static inline unsigned lg_zero_bits(const F& a) noexcept {
+static SECP256K1_LANES_INLINE unsigned lg_zero_bits(const F& a) noexcept {
     return F::mask_bits(fe_is_zero(a)) & lg_all_lanes<F>();
 }
 
@@ -179,7 +179,7 @@ static inline void lg_lane_limbs(const F& a, unsigned lane, std::uint64_t* out) 
 // Lane l <- shared entry idx[l]; a shared entry is K internal limbs of one
 // weak-normal element at tbl + idx * K.
 template <class F>
-static inline F lg_gather_shared(const std::uint64_t* tbl, const unsigned* idx) noexcept {
+static SECP256K1_LANES_INLINE F lg_gather_shared(const std::uint64_t* tbl, const unsigned* idx) noexcept {
     constexpr unsigned K = LgLayout<F>::K, W = LgLayout<F>::W;
     alignas(64) std::uint64_t t[K * W];
     for (unsigned l = 0; l < W; ++l) {
@@ -194,7 +194,7 @@ static inline F lg_gather_shared(const std::uint64_t* tbl, const unsigned* idx) 
 // Lane l <- lane l of per-lane entry idx[l]; a per-lane entry is the object
 // representation of one F (K * W uint64) at tbl + idx * K * W.
 template <class F>
-static inline F lg_gather_lanes(const std::uint64_t* tbl, const unsigned* idx) noexcept {
+static SECP256K1_LANES_INLINE F lg_gather_lanes(const std::uint64_t* tbl, const unsigned* idx) noexcept {
     constexpr unsigned K = LgLayout<F>::K, W = LgLayout<F>::W;
     alignas(64) std::uint64_t t[K * W];
     for (unsigned l = 0; l < W; ++l) {
@@ -210,7 +210,7 @@ static inline F lg_gather_lanes(const std::uint64_t* tbl, const unsigned* idx) n
 
 // r = 2p (r may alias p). See the header comment: never exceptional.
 template <class F>
-static inline void lg_double(LaneJac<F>& r, const LaneJac<F>& p) noexcept {
+static SECP256K1_LANES_INLINE void lg_double(LaneJac<F>& r, const LaneJac<F>& p) noexcept {
     const F a = fe_sqr(p.x);                                   // X^2
     const F b = fe_sqr(p.y);                                   // Y^2
     const F c = fe_sqr(b);                                     // Y^4
@@ -229,7 +229,7 @@ static inline void lg_double(LaneJac<F>& r, const LaneJac<F>& p) noexcept {
 // r = p + q, q affine (r may alias p). Returns the exceptional lanes: Z3 == 0,
 // i.e. p == q, p == -q or p == O. Their r is not the sum.
 template <class F>
-static inline unsigned lg_add_mixed(LaneJac<F>& r, const LaneJac<F>& p, const LaneAff<F>& q) noexcept {
+static SECP256K1_LANES_INLINE unsigned lg_add_mixed(LaneJac<F>& r, const LaneJac<F>& p, const LaneAff<F>& q) noexcept {
     const F z1z1 = fe_sqr(p.z);
     const F u2 = fe_mul(q.x, z1z1);
     const F s2 = fe_mul(q.y, fe_mul(p.z, z1z1));
@@ -355,7 +355,7 @@ struct LgWindows {
 
 // Affine (x, y) = (X / Z^2, Y / Z^3) given zi = 1 / Z.
 template <class F>
-static inline void lg_to_affine(LaneAff<F>& out, const LaneJac<F>& p, const F& zi) noexcept {
+static SECP256K1_LANES_INLINE void lg_to_affine(LaneAff<F>& out, const LaneJac<F>& p, const F& zi) noexcept {
     const F zi2 = fe_sqr(zi);
     out.x = fe_mul(p.x, zi2);
     out.y = fe_mul(p.y, fe_mul(zi2, zi));
@@ -493,7 +493,7 @@ static const LgGTable<F>& lg_g_table() noexcept {
 // digit; `neg` gets the lanes whose lookup is negated (digit sign XOR the
 // half's sign).
 template <class F, unsigned M>
-static inline unsigned lg_digit_column(const std::int32_t (*digits)[M], unsigned j, unsigned half_neg,
+static SECP256K1_LANES_INLINE unsigned lg_digit_column(const std::int32_t (*digits)[M], unsigned j, unsigned half_neg,
                                        unsigned* idx, unsigned& neg) noexcept {
     unsigned nz = 0;
     neg = 0;
@@ -513,7 +513,7 @@ static inline unsigned lg_digit_column(const std::int32_t (*digits)[M], unsigned
 // data. Returns the exceptional lanes: started lanes of nz whose addition hit
 // Z3 == 0 (a discarded addition never flags).
 template <class F>
-static inline unsigned lg_accumulate(LaneJac<F>& acc, unsigned& started, const LaneAff<F>& t, unsigned nz,
+static SECP256K1_LANES_INLINE unsigned lg_accumulate(LaneJac<F>& acc, unsigned& started, const LaneAff<F>& t, unsigned nz,
                                      const F& one) noexcept {
     const unsigned add = started & nz;
     const unsigned init = ~started & nz & lg_all_lanes<F>();
@@ -538,15 +538,16 @@ static inline unsigned lg_accumulate(LaneJac<F>& acc, unsigned& started, const L
 //   u1 = s0*m0 + s1*m1*lambda,  u2 = s2*m2 + s3*m3*lambda  (mod n):
 //   mag[h]: magnitude m_h of lane l at mag[h] + 2*l, 2x64 little endian, < 2^128;
 //   neg[h]: bit l set where s_h = -1 in lane l;
-//   qx, qy: 4x64 affine Q per lane, on the curve (any value < 2^256 is a valid
-//           field input; the caller checked the curve equation).
+//   q:      affine Q per lane, weak normal, on the curve in every lane whose
+//           result is used (a lane with an off-curve Q computes garbage, which
+//           the caller must discard; the arithmetic itself is total).
 // Any half may be zero. Returns the exceptional lanes: a magnitude the
 // recoding cannot hold (never for m < 2^128), any addition that hit Z3 == 0
 // (equal / opposite operands, or an intermediate O), R == O. R is a correct
 // finite point in every other lane.
 template <class F>
 static inline unsigned lg_dual_mul(LaneJac<F>& R, const std::uint64_t* const* mag, const unsigned* neg,
-                                   const std::uint64_t* qx, const std::uint64_t* qy) noexcept {
+                                   const LaneAff<F>& q) noexcept {
     using Win = LgWindows<F>;
     constexpr unsigned K = LgLayout<F>::K, W = LgLayout<F>::W;
     const LgGTable<F>& gtab = lg_g_table<F>();
@@ -568,9 +569,6 @@ static inline unsigned lg_dual_mul(LaneJac<F>& R, const std::uint64_t* const* ma
         }
     }
 
-    LaneAff<F> q;
-    fe_load(q.x, qx);
-    fe_load(q.y, qy);
     alignas(64) std::uint64_t qtx[Win::kEQ * K * W];
     alignas(64) std::uint64_t qty[Win::kEQ * K * W];
     alignas(64) std::uint64_t qtxb[Win::kEQ * K * W];
@@ -620,6 +618,17 @@ static inline unsigned lg_dual_mul(LaneJac<F>& R, const std::uint64_t* const* ma
     bad |= lg_zero_bits(acc.z);
     R = acc;
     return bad & lg_all_lanes<F>();
+}
+
+// The same, with Q given as 4x64 affine coordinates per lane (any value <
+// 2^256 is a valid field input; the caller checked the curve equation).
+template <class F>
+static inline unsigned lg_dual_mul(LaneJac<F>& R, const std::uint64_t* const* mag, const unsigned* neg,
+                                   const std::uint64_t* qx, const std::uint64_t* qy) noexcept {
+    LaneAff<F> q;
+    fe_load(q.x, qx);
+    fe_load(q.y, qy);
+    return lg_dual_mul<F>(R, mag, neg, q);
 }
 
 } // namespace secp256k1::lanes::field

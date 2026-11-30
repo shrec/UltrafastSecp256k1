@@ -17,6 +17,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   module `regression_gpu_ct_signed_digit_recoding` and the GPU runner checks
   `ct_signed_digit` (CUDA) and `ct_glv_scalar_mul` (OpenCL).
 
+### Changed
+- **CPU lanes: BCH 2019 Schnorr lane verify reworked (#466).**
+  `lanes::bch_schnorr_verify_lanes` decompresses each 33-byte key inside the
+  lane kernel: a fixed-exponent square root, the root picked by lane mask, and
+  an on-curve mask in the verdict. The host side no longer computes a square
+  root, and a key with no curve point is rejected in the lanes rather than by
+  the scalar fallback. The lane field primitives and the group helpers that
+  call them are force-inlined (`SECP256K1_LANES_INLINE`, GCC/Clang/MSVC), so
+  GCC no longer emits out-of-line `fe_mul` / `fe_sqr` calls in the lane group
+  operations. A final group that would fill at most max(1, width/4) lanes is
+  verified with `bch_schnorr_verify`, counted in the new
+  `LaneVerifyStats::scalar_tail` and documented in `secp256k1/lanes.hpp`. The
+  `ufsecp lanes` rows of `bench_bch_schnorr` now call only the lanes entry
+  point, so each key is parsed once instead of twice. Verdicts are unchanged.
+  ECDSA and BIP-340 lane verify are unchanged apart from the shared inlining.
+  Guarded by `test_lanes_verify_differential` (off-curve keys, flipped
+  prefixes and mixed key groups in the lanes, every tail size).
+
 ## [4.7.0] - 2026-11-03
 
 A feature release with faster verification and new CPU and GPU paths. The C ABI

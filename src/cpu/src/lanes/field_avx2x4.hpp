@@ -103,7 +103,7 @@ static inline __m256i set1(std::uint64_t x) noexcept {
 }
 
 // One carry pass over limbs 0..8 (limb 9 keeps the overflow).
-static inline void carry_pass(__m256i* c) noexcept {
+static SECP256K1_LANES_INLINE void carry_pass(__m256i* c) noexcept {
     const __m256i m26 = set1(kM26);
     for (int i = 0; i < 9; ++i) {
         c[i + 1] = _mm256_add_epi64(c[i + 1], _mm256_srli_epi64(c[i], 26));
@@ -112,7 +112,7 @@ static inline void carry_pass(__m256i* c) noexcept {
 }
 
 // t * 0x3D1 (= 977 = 1024 - 32 - 16 + 1) with shifts; t < 2^54.
-static inline __m256i mul_977(__m256i t) noexcept {
+static SECP256K1_LANES_INLINE __m256i mul_977(__m256i t) noexcept {
     const __m256i plus = _mm256_add_epi64(_mm256_slli_epi64(t, 10), t);
     const __m256i minus = _mm256_add_epi64(_mm256_slli_epi64(t, 5), _mm256_slli_epi64(t, 4));
     return _mm256_sub_epi64(plus, minus);
@@ -124,7 +124,7 @@ static inline __m256i mul_977(__m256i t) noexcept {
 // t * (0x40 * 2^26 + 0x3D1); the second pass then carries < 2^27 out of
 // limb 0, < 2^23 out of limb 1 and at most 1 out of every later limb, so n9
 // ends <= 2^22 - 1 + 1 = 2^22.
-static inline void r26_carry_weak(__m256i* c) noexcept {
+static SECP256K1_LANES_INLINE void r26_carry_weak(__m256i* c) noexcept {
     r26::carry_pass(c);
     const __m256i t = _mm256_srli_epi64(c[9], 22);
     c[9] = _mm256_and_si256(c[9], r26::set1(r26::kM22));
@@ -140,7 +140,7 @@ static inline void r26_carry_weak(__m256i* c) noexcept {
 //      c[k-10] += c[k] * 0x3D10, c[k-9] += c[k] << 10. Column 19 lands on
 //      column 10 again (< 2^30) and is folded once more the same way;
 //   3. r26_carry_weak on the low ten columns.
-static inline Avx2x4 r26_reduce(__m256i* c) noexcept {
+static SECP256K1_LANES_INLINE Avx2x4 r26_reduce(__m256i* c) noexcept {
     const __m256i m26 = r26::set1(r26::kM26);
     const __m256i R0 = r26::set1(r26::kR0);
     for (int k = 10; k < 18; ++k) {
@@ -200,7 +200,7 @@ static inline void fe_store_raw(std::uint64_t* out, const Avx2x4& a) noexcept {
 
 // ---- Arithmetic --------------------------------------------------------------
 
-static inline Avx2x4 fe_add(const Avx2x4& a, const Avx2x4& b) noexcept {
+static SECP256K1_LANES_INLINE Avx2x4 fe_add(const Avx2x4& a, const Avx2x4& b) noexcept {
     __m256i c[10];
     for (int i = 0; i < 10; ++i) c[i] = _mm256_add_epi64(a.n[i], b.n[i]);
     r26_carry_weak(c);
@@ -210,7 +210,7 @@ static inline Avx2x4 fe_add(const Avx2x4& a, const Avx2x4& b) noexcept {
 }
 
 // a - b computed as a + 4p - b (no limb can go negative, see kP4).
-static inline Avx2x4 fe_sub(const Avx2x4& a, const Avx2x4& b) noexcept {
+static SECP256K1_LANES_INLINE Avx2x4 fe_sub(const Avx2x4& a, const Avx2x4& b) noexcept {
     __m256i c[10];
     for (int i = 0; i < 10; ++i)
         c[i] = _mm256_sub_epi64(_mm256_add_epi64(a.n[i], r26::set1(r26::kP4[i])), b.n[i]);
@@ -220,7 +220,7 @@ static inline Avx2x4 fe_sub(const Avx2x4& a, const Avx2x4& b) noexcept {
     return r;
 }
 
-static inline Avx2x4 fe_negate(const Avx2x4& a) noexcept {
+static SECP256K1_LANES_INLINE Avx2x4 fe_negate(const Avx2x4& a) noexcept {
     __m256i c[10];
     for (int i = 0; i < 10; ++i) c[i] = _mm256_sub_epi64(r26::set1(r26::kP4[i]), a.n[i]);
     r26_carry_weak(c);
@@ -230,7 +230,7 @@ static inline Avx2x4 fe_negate(const Avx2x4& a) noexcept {
 }
 
 // a * k for a small public constant k (the same in every lane), k < 2^32.
-static inline Avx2x4 fe_mul_small(const Avx2x4& a, std::uint32_t k) noexcept {
+static SECP256K1_LANES_INLINE Avx2x4 fe_mul_small(const Avx2x4& a, std::uint32_t k) noexcept {
     const __m256i kv = r26::set1(k);
     __m256i c[10];
     for (int i = 0; i < 10; ++i) c[i] = _mm256_mul_epu32(a.n[i], kv);
@@ -241,7 +241,7 @@ static inline Avx2x4 fe_mul_small(const Avx2x4& a, std::uint32_t k) noexcept {
 }
 
 // Schoolbook 10x10 into 19 columns.
-static inline Avx2x4 fe_mul(const Avx2x4& a, const Avx2x4& b) noexcept {
+static SECP256K1_LANES_INLINE Avx2x4 fe_mul(const Avx2x4& a, const Avx2x4& b) noexcept {
     __m256i c[19];
     for (int k = 0; k < 19; ++k) c[k] = _mm256_setzero_si256();
     for (int i = 0; i < 10; ++i)
@@ -252,7 +252,7 @@ static inline Avx2x4 fe_mul(const Avx2x4& a, const Avx2x4& b) noexcept {
 
 // Square: 45 cross products against the doubled limb (2 * n_j < 2^27 still
 // fits vpmuludq's 32-bit operand) plus 10 diagonal products.
-static inline Avx2x4 fe_sqr(const Avx2x4& a) noexcept {
+static SECP256K1_LANES_INLINE Avx2x4 fe_sqr(const Avx2x4& a) noexcept {
     __m256i d[10];
     for (int j = 0; j < 10; ++j) d[j] = _mm256_add_epi64(a.n[j], a.n[j]);
     __m256i c[19];
@@ -268,7 +268,7 @@ static inline Avx2x4 fe_sqr(const Avx2x4& a) noexcept {
 // Canonical residue (< p), still in weak normal form. Same two steps as the
 // radix-2^52 version: fold the possible 2^256 bit (t = n9 >> 22 is 0 or 1),
 // then add 2^256 - p and keep that sum when it reaches 2^256.
-static inline Avx2x4 fe_normalize(const Avx2x4& a) noexcept {
+static SECP256K1_LANES_INLINE Avx2x4 fe_normalize(const Avx2x4& a) noexcept {
     const __m256i zero = _mm256_setzero_si256();
     const __m256i m22 = r26::set1(r26::kM22);
     __m256i c[10];
@@ -298,14 +298,14 @@ static inline void fe_store(std::uint64_t* out, const Avx2x4& a) noexcept {
     fe_store_raw(out, fe_normalize(a));
 }
 
-static inline __m256i fe_is_zero(const Avx2x4& a) noexcept {
+static SECP256K1_LANES_INLINE __m256i fe_is_zero(const Avx2x4& a) noexcept {
     const Avx2x4 z = fe_normalize(a);
     __m256i acc = z.n[0];
     for (int i = 1; i < 10; ++i) acc = _mm256_or_si256(acc, z.n[i]);
     return _mm256_cmpeq_epi64(acc, _mm256_setzero_si256());
 }
 
-static inline __m256i fe_equal(const Avx2x4& a, const Avx2x4& b) noexcept {
+static SECP256K1_LANES_INLINE __m256i fe_equal(const Avx2x4& a, const Avx2x4& b) noexcept {
     const Avx2x4 x = fe_normalize(a);
     const Avx2x4 y = fe_normalize(b);
     __m256i acc = _mm256_xor_si256(x.n[0], y.n[0]);
@@ -313,8 +313,15 @@ static inline __m256i fe_equal(const Avx2x4& a, const Avx2x4& b) noexcept {
     return _mm256_cmpeq_epi64(acc, _mm256_setzero_si256());
 }
 
+// Lanes whose canonical residue is odd (bit 0 of the value < p is limb 0's bit 0).
+static SECP256K1_LANES_INLINE __m256i fe_is_odd(const Avx2x4& a) noexcept {
+    const Avx2x4 z = fe_normalize(a);
+    const __m256i one = r26::set1(1u);
+    return _mm256_cmpeq_epi64(_mm256_and_si256(z.n[0], one), one);
+}
+
 // Per lane: mask set -> a, clear -> b.
-static inline Avx2x4 fe_select(__m256i m, const Avx2x4& a, const Avx2x4& b) noexcept {
+static SECP256K1_LANES_INLINE Avx2x4 fe_select(__m256i m, const Avx2x4& a, const Avx2x4& b) noexcept {
     Avx2x4 r;
     for (int i = 0; i < 10; ++i) r.n[i] = _mm256_blendv_epi8(b.n[i], a.n[i], m);
     return r;

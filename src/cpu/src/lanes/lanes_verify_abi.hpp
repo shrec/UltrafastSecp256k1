@@ -2,11 +2,11 @@
 // lanes/lanes_verify_abi.hpp -- plain-data interface of the lane verify kernels
 // ============================================================================
 //
-// The scalar side of lane verification (parsing, policy, s^-1, lift_x and the
-// BCH key decompression, the BIP-340 and BCH challenges, scalar fallback)
-// lives in the generic translation unit lanes_verify.cpp, compiled with the
-// library's normal flags. The lane side
-// (group_lanes.hpp, lanes_verify_kernels.hpp) lives in the per-ISA TUs. They
+// The scalar side of lane verification (parsing, policy, s^-1, BIP-340
+// lift_x, the BIP-340 and BCH challenges, scalar fallback) lives in the
+// generic translation unit lanes_verify.cpp, compiled with the library's
+// normal flags. The lane side (group_lanes.hpp, lanes_verify_kernels.hpp,
+// including the BCH key decompression) lives in the per-ISA TUs. They
 // exchange only the plain arrays below, so no library header with inline
 // functions is ever compiled with ISA flags (see field_common.hpp for why that
 // matters).
@@ -37,7 +37,9 @@ constexpr unsigned kLaneVerifyMaxLanes = 8;
 struct LaneVerifyGroup {
     alignas(64) std::uint64_t k[4][2 * kLaneVerifyMaxLanes];
     unsigned k_neg[4];
-    alignas(64) std::uint64_t qx[4 * kLaneVerifyMaxLanes];  // affine Q, on the curve
+    // Affine Q, on the curve (ECDSA, BIP-340). BCH 2019: qx only (x of the
+    // 33-byte key, < p), qy unused; the kernel decompresses the key itself.
+    alignas(64) std::uint64_t qx[4 * kLaneVerifyMaxLanes];
     alignas(64) std::uint64_t qy[4 * kLaneVerifyMaxLanes];
     // ECDSA: r (< n) and, where rn_ok bit l is set, r + n (< p).
     // Schnorr (BIP-340 and BCH 2019): r (< p) in `r`; `rn` (a copy of r) and
@@ -45,6 +47,9 @@ struct LaneVerifyGroup {
     alignas(64) std::uint64_t r[4 * kLaneVerifyMaxLanes];
     alignas(64) std::uint64_t rn[4 * kLaneVerifyMaxLanes];
     unsigned rn_ok;
+    // BCH 2019: bit l set where lane l's key prefix is 03 (odd y). Unused
+    // (0) by ECDSA and BIP-340.
+    unsigned q_odd;
 };
 
 struct LaneVerifyResult {
@@ -60,10 +65,12 @@ struct LaneVerifyKernels {
     void (*ecdsa_group)(const LaneVerifyGroup& in, LaneVerifyResult& out);
     // R = u1*G + u2*Q (u1 = s, u2 = -e); ok iff R != O, y(R) even, x(R) == r.
     void (*schnorr_group)(const LaneVerifyGroup& in, LaneVerifyResult& out);
-    // BCH 2019 Schnorr: R = u1*G + u2*Q (u1 = s, u2 = -e); ok iff R != O,
-    // y(R) is a quadratic residue and x(R) == r. Both tests run on the
-    // Jacobian R without an inversion: the residue test is Euler's criterion
-    // on Y*Z, the x test X == r*Z^2.
+    // BCH 2019 Schnorr: Q = (qx, y) with y = sqrt(qx^3 + 7) of the parity
+    // q_odd names, decompressed in the lanes; a lane whose qx^3 + 7 is not a
+    // square is neither ok nor flagged (a false verdict). Then R = u1*G + u2*Q
+    // (u1 = s, u2 = -e); ok iff R != O, y(R) is a quadratic residue and
+    // x(R) == r. Both tests run on the Jacobian R without an inversion: the
+    // residue test is Euler's criterion on Y*Z, the x test X == r*Z^2.
     void (*bch_group)(const LaneVerifyGroup& in, LaneVerifyResult& out);
     // The ECDSA projective x-compare alone, on arbitrary X, Z (any 256-bit
     // values), for the test: bit l = X == r*Z^2 || (rn_ok_l && X == rn*Z^2).

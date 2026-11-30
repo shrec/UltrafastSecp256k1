@@ -95,7 +95,7 @@ constexpr std::uint64_t kP4[5] = {
 // second pass then moves at most a carry of 1 through each limb, so n4 ends
 // <= 2^48 - 1 + 1 = 2^48.
 template <class V>
-static inline void r52_carry_weak(typename V::Vec* c) noexcept {
+static SECP256K1_LANES_INLINE void r52_carry_weak(typename V::Vec* c) noexcept {
     using Vec = typename V::Vec;
     const Vec m52 = V::set1(r52::kM52);
     c[1] = V::add(c[1], V::template srli<52>(c[0])); c[0] = V::and_(c[0], m52);
@@ -123,7 +123,7 @@ static inline void r52_carry_weak(typename V::Vec* c) noexcept {
 //      same way.
 //   3. r52_carry_weak on the low five columns.
 template <class V>
-static inline FeR52<V> r52_reduce(typename V::Vec* c) noexcept {
+static SECP256K1_LANES_INLINE FeR52<V> r52_reduce(typename V::Vec* c) noexcept {
     using Vec = typename V::Vec;
     const Vec m52 = V::set1(r52::kM52);
     const Vec R = V::set1(r52::kR260);
@@ -188,7 +188,7 @@ static inline void fe_store_raw(std::uint64_t* out, const FeR52<V>& a) noexcept 
 // ---- Arithmetic --------------------------------------------------------------
 
 template <class V>
-static inline FeR52<V> fe_add(const FeR52<V>& a, const FeR52<V>& b) noexcept {
+static SECP256K1_LANES_INLINE FeR52<V> fe_add(const FeR52<V>& a, const FeR52<V>& b) noexcept {
     typename V::Vec c[5];
     for (int i = 0; i < 5; ++i) c[i] = V::add(a.n[i], b.n[i]);
     r52_carry_weak<V>(c);
@@ -199,7 +199,7 @@ static inline FeR52<V> fe_add(const FeR52<V>& a, const FeR52<V>& b) noexcept {
 
 // a - b computed as a + 4p - b (no limb can go negative, see kP4).
 template <class V>
-static inline FeR52<V> fe_sub(const FeR52<V>& a, const FeR52<V>& b) noexcept {
+static SECP256K1_LANES_INLINE FeR52<V> fe_sub(const FeR52<V>& a, const FeR52<V>& b) noexcept {
     typename V::Vec c[5];
     for (int i = 0; i < 5; ++i)
         c[i] = V::sub(V::add(a.n[i], V::set1(r52::kP4[i])), b.n[i]);
@@ -210,7 +210,7 @@ static inline FeR52<V> fe_sub(const FeR52<V>& a, const FeR52<V>& b) noexcept {
 }
 
 template <class V>
-static inline FeR52<V> fe_negate(const FeR52<V>& a) noexcept {
+static SECP256K1_LANES_INLINE FeR52<V> fe_negate(const FeR52<V>& a) noexcept {
     typename V::Vec c[5];
     for (int i = 0; i < 5; ++i) c[i] = V::sub(V::set1(r52::kP4[i]), a.n[i]);
     r52_carry_weak<V>(c);
@@ -221,7 +221,7 @@ static inline FeR52<V> fe_negate(const FeR52<V>& a) noexcept {
 
 // a * k for a small public constant k (the same in every lane).
 template <class V>
-static inline FeR52<V> fe_mul_small(const FeR52<V>& a, std::uint32_t k) noexcept {
+static SECP256K1_LANES_INLINE FeR52<V> fe_mul_small(const FeR52<V>& a, std::uint32_t k) noexcept {
     using Vec = typename V::Vec;
     const Vec kv = V::set1(k);
     Vec c[5];
@@ -241,7 +241,7 @@ static inline FeR52<V> fe_mul_small(const FeR52<V>& a, std::uint32_t k) noexcept
 // The inner loop walks distinct accumulators, so consecutive multiply-adds do
 // not wait on each other.
 template <class V>
-static inline FeR52<V> fe_mul(const FeR52<V>& a, const FeR52<V>& b) noexcept {
+static SECP256K1_LANES_INLINE FeR52<V> fe_mul(const FeR52<V>& a, const FeR52<V>& b) noexcept {
     typename V::Vec c[10];
     for (int k = 0; k < 10; ++k) c[k] = V::zero();
     for (int i = 0; i < 5; ++i) {
@@ -257,7 +257,7 @@ static inline FeR52<V> fe_mul(const FeR52<V>& a, const FeR52<V>& b) noexcept {
 // an operand instead could push it past 52 bits), then the five diagonal
 // products are added.
 template <class V>
-static inline FeR52<V> fe_sqr(const FeR52<V>& a) noexcept {
+static SECP256K1_LANES_INLINE FeR52<V> fe_sqr(const FeR52<V>& a) noexcept {
     typename V::Vec c[10];
     for (int k = 0; k < 10; ++k) c[k] = V::zero();
     for (int i = 0; i < 5; ++i) {
@@ -280,7 +280,7 @@ static inline FeR52<V> fe_sqr(const FeR52<V>& a) noexcept {
 //   2. x = v + (2^256 - p); if that reaches 2^256 then v >= p and the answer
 //      is x - 2^256, otherwise v.
 template <class V>
-static inline FeR52<V> fe_normalize(const FeR52<V>& a) noexcept {
+static SECP256K1_LANES_INLINE FeR52<V> fe_normalize(const FeR52<V>& a) noexcept {
     using Vec = typename V::Vec;
     const Vec m52 = V::set1(r52::kM52);
     const Vec m48 = V::set1(r52::kM48);
@@ -317,7 +317,7 @@ static inline void fe_store(std::uint64_t* out, const FeR52<V>& a) noexcept {
 }
 
 template <class V>
-static inline typename V::Mask fe_is_zero(const FeR52<V>& a) noexcept {
+static SECP256K1_LANES_INLINE typename V::Mask fe_is_zero(const FeR52<V>& a) noexcept {
     const FeR52<V> z = fe_normalize(a);
     typename V::Vec acc = z.n[0];
     for (int i = 1; i < 5; ++i) acc = V::or_(acc, z.n[i]);
@@ -325,7 +325,7 @@ static inline typename V::Mask fe_is_zero(const FeR52<V>& a) noexcept {
 }
 
 template <class V>
-static inline typename V::Mask fe_equal(const FeR52<V>& a, const FeR52<V>& b) noexcept {
+static SECP256K1_LANES_INLINE typename V::Mask fe_equal(const FeR52<V>& a, const FeR52<V>& b) noexcept {
     const FeR52<V> x = fe_normalize(a);
     const FeR52<V> y = fe_normalize(b);
     typename V::Vec acc = V::xor_(x.n[0], y.n[0]);
@@ -333,10 +333,18 @@ static inline typename V::Mask fe_equal(const FeR52<V>& a, const FeR52<V>& b) no
     return V::eq_mask(acc, V::zero());
 }
 
+// Lanes whose canonical residue is odd (bit 0 of the value < p is limb 0's bit 0).
+template <class V>
+static SECP256K1_LANES_INLINE typename V::Mask fe_is_odd(const FeR52<V>& a) noexcept {
+    const FeR52<V> z = fe_normalize(a);
+    const typename V::Vec one = V::set1(1u);
+    return V::eq_mask(V::and_(z.n[0], one), one);
+}
+
 // Per lane: mask set -> a, clear -> b.
 template <class V>
-static inline FeR52<V> fe_select(typename V::Mask m, const FeR52<V>& a,
-                                 const FeR52<V>& b) noexcept {
+static SECP256K1_LANES_INLINE FeR52<V> fe_select(typename V::Mask m, const FeR52<V>& a,
+                                                 const FeR52<V>& b) noexcept {
     FeR52<V> r;
     for (int i = 0; i < 5; ++i) r.n[i] = V::blend(m, a.n[i], b.n[i]);
     return r;

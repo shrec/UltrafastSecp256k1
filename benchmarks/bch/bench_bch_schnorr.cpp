@@ -13,14 +13,18 @@
 //                       bch_schnorr_batch_verify over the parsed entries
 //   ufsecp C ABI batch  one ufsecp_bch_schnorr_batch_verify on the 129-byte
 //                       rows (the call parses the keys itself)
-//   ufsecp lanes <b>    N x bch_schnorr_pubkey_parse, then one
-//                       lanes::bch_schnorr_verify_lanes with backend <b>
+//   ufsecp lanes <b>    one lanes::bch_schnorr_verify_lanes with backend <b>
 //                       (avx2, avx_ifma, ifma256, ifma512) on the wire-form
-//                       entries, which decompresses each key again itself.
-//                       One row per available backend; UFSECP_LANES naming
-//                       an available backend limits the rows to it ("off":
-//                       none). Before timing, the lane kernel must decide
-//                       every entry of every valid set (exit 1 otherwise).
+//                       entries, and nothing else: the call parses each key
+//                       exactly once (byte checks on the host, decompression
+//                       in the lane kernel). One row per available backend;
+//                       UFSECP_LANES naming an available backend limits the
+//                       rows to it ("off": none). Before timing, on every
+//                       valid set every entry must be decided by the lane
+//                       kernel or by the documented scalar tail (a final
+//                       group of at most max(1, width/4) entries goes to
+//                       bch_schnorr_verify; secp256k1/lanes.hpp) -- no prep
+//                       or exceptional fallback (exit 1 otherwise).
 //   ref single          N x (secp256k1_ec_pubkey_parse + secp256k1_schnorr_verify)
 //   ref batch           N x secp256k1_ec_pubkey_parse, then one
 //                       secp256k1_schnorr_verify_batch
@@ -492,11 +496,11 @@ private:
     std::vector<BchSchnorrBatchPointEntry> entries_;
 };
 
-// N x bch_schnorr_pubkey_parse, then one lanes::bch_schnorr_verify_lanes call
-// with an explicit backend over the wire-form entries: the caller-side steps
-// of the "ufsecp batch" row. bch_schnorr_verify_lanes decompresses every key
-// again itself (BchSchnorrBatchEntry carries the 33-byte encoding), so this
-// row includes each key's decompression twice.
+// One lanes::bch_schnorr_verify_lanes call with an explicit backend over the
+// wire-form entries (BchSchnorrBatchEntry carries the 33-byte encoding), and
+// nothing else: the call parses every key exactly once itself (byte checks on
+// the host, decompression inside the lane kernel), so this row includes each
+// key's decompression once, like the "ufsecp batch" row's caller-side parse.
 class UfsecpLanes final : public Impl {
 public:
     explicit UfsecpLanes(secp256k1::lanes::LaneBackend b)
@@ -508,7 +512,6 @@ public:
     void prepare(const SetView& set) override {
         set_ = set;
         entries_.assign(set.n, secp256k1::BchSchnorrBatchEntry{});
-        points_.assign(set.n, Point{});
         results_.reset(new bool[set.n]());
         for (std::size_t i = 0; i < set.n; ++i) {
             std::memcpy(entries_[i].pubkey.data(), set.pub + i * kPubLen, kPubLen);
@@ -517,17 +520,12 @@ public:
         }
     }
     bool run() override {
-        bool parsed = true;
-        for (std::size_t i = 0; i < set_.n; ++i) {
-            parsed = secp256k1::bch_schnorr_pubkey_parse(set_.pub + i * kPubLen, points_[i]) && parsed;
-        }
-        const bool all = secp256k1::lanes::bch_schnorr_verify_lanes(entries_.data(), entries_.size(),
-                                                                    results_.get(), backend_, &stats_);
-        return parsed && all;
+        return secp256k1::lanes::bch_schnorr_verify_lanes(entries_.data(), entries_.size(), results_.get(),
+                                                          backend_, &stats_);
     }
     std::string detail() const override {
-        return " (lane kernel decided " + std::to_string(stats_.lane_verified) + " of " +
-               std::to_string(set_.n) + " entries)";
+        return " (lane kernel decided " + std::to_string(stats_.lane_verified) + ", scalar tail " +
+               std::to_string(stats_.scalar_tail) + " of " + std::to_string(set_.n) + " entries)";
     }
     // Counters of the last run() (LaneVerifyStats, secp256k1/lanes.hpp).
     const secp256k1::lanes::LaneVerifyStats& stats() const { return stats_; }
@@ -537,7 +535,6 @@ private:
     std::string label_;
     SetView set_;
     std::vector<secp256k1::BchSchnorrBatchEntry> entries_;
-    std::vector<Point> points_;
     std::unique_ptr<bool[]> results_;
     secp256k1::lanes::LaneVerifyStats stats_;
 };
@@ -1173,7 +1170,8 @@ bool write_json(const std::string& path, const Options& o, const Report& r) {
     j += "  \"cross_check\": {\n";
     j += "    \"passed\": true,\n";
     j += "    \"rule\": \"before timing, every implementation accepts every valid set and rejects the same set with signature N/2 corrupted (s := s + 1 mod n)\",\n";
-    j += "    \"lanes_rule\": \"before timing, for every 'ufsecp lanes' row the lane kernel itself decides every entry of every valid set (LaneVerifyStats.lane_verified == N)\",\n";
+    j += "    \"lanes_rule\": \"before timing, for every 'ufsecp lanes' row every entry of every valid set is decided by the lane kernel or by the documented scalar tail, a final group of at most max(1, width/4) entries (LaneVerifyStats.lane_verified + scalar_tail == N, no prep or exceptional fallback)\",\n";
+    j += "    \"lanes_parse\": \"each 'ufsecp lanes' row calls only lanes::bch_schnorr_verify_lanes on the wire-form entries, which parses every key exactly once (byte checks on the host, decompression in the lane kernel)\",\n";
     j += "    \"sizes\": [";
     for (std::size_t i = 0; i < o.sizes.size(); ++i) {
         j += (i ? ", " : "") + std::to_string(o.sizes[i]);
@@ -1376,24 +1374,30 @@ int main(int argc, char** argv) {
                 "with one corrupted signature rejected\n",
                 impls.size(), o.sizes.size());
 
-    // A lanes row must time the lane kernel, not the scalar fallback: on every
-    // valid set the kernel itself decides every entry.
+    // A lanes row must time the lane path, not a fallback: on every valid set
+    // each entry is decided by the lane kernel or by the documented scalar
+    // tail (a final group of at most max(1, width/4) entries, which
+    // bch_schnorr_verify_lanes sends to bch_schnorr_verify) -- never by a prep
+    // or exceptional fallback.
     for (const std::size_t n : o.sizes) {
         for (const auto& li : lane_impls) {
             li->prepare(view_of(f, n));
             const bool accepted = li->run();
-            if (!accepted || li->stats().lane_verified != n) {
+            const auto& st = li->stats();
+            if (!accepted || st.lane_verified + st.scalar_tail != n || st.prep_fallback != 0 ||
+                st.exceptional_fallback != 0 || st.scalar_only != 0) {
                 std::fprintf(stderr,
-                             "[bench_bch_schnorr] %s, N=%zu: the lane kernel decided %zu of %zu valid "
-                             "entries; nothing was timed\n",
-                             li->name(), n, li->stats().lane_verified, n);
+                             "[bench_bch_schnorr] %s, N=%zu: the lane kernel decided %zu and the scalar "
+                             "tail %zu of %zu valid entries (prep %zu, exceptional %zu); nothing was timed\n",
+                             li->name(), n, st.lane_verified, st.scalar_tail, n, st.prep_fallback,
+                             st.exceptional_fallback);
                 return 1;
             }
         }
     }
     if (!lane_impls.empty()) {
-        std::printf("lanes check: %zu lane backend(s) x %zu sizes -- the lane kernel decided every entry "
-                    "of every valid set\n",
+        std::printf("lanes check: %zu lane backend(s) x %zu sizes -- every entry of every valid set decided "
+                    "by the lane kernel or the scalar tail\n",
                     lane_impls.size(), o.sizes.size());
     }
 

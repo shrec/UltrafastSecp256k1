@@ -1,5 +1,28 @@
 # Audit Changelog
 
+## 2026-11-30 - BCH 2019 Schnorr lane verify: in-lane key decompression and scalar tail (`audit/test_lanes_verify_differential.cpp`)
+
+**Surface.** `lanes::bch_schnorr_verify_lanes` (`src/cpu/src/lanes/lanes_verify.cpp`)
+and its kernel `lv_bch_group` (`src/cpu/src/lanes/lanes_verify_kernels.hpp`),
+on every lane backend. Public data only (CT-VERIFY).
+
+**Change.** The 33-byte key is decompressed inside the lanes: y = (x^3 + 7)^((p+1)/4),
+the root whose parity the 02/03 prefix names selected by lane mask, and an
+on-curve mask (y^2 == x^3 + 7) ANDed into the verdict. The host keeps only the
+byte checks (r < p, 0 < s < n, prefix 02/03, x < p), the challenge and the GLV
+split. A key whose x has no curve point is now a false lane verdict instead of a
+scalar fallback; it is never flagged. A final group of at most max(1, width/4)
+entries is verified with `bch_schnorr_verify` (`LaneVerifyStats::scalar_tail`).
+The lane field primitives and group helpers are force-inlined
+(`SECP256K1_LANES_INLINE`). Verdicts are unchanged for every input.
+
+**Tests.** `test_lanes_verify_differential` adds, per backend: full groups of
+off-curve keys under both prefixes (decided by the lanes, no prep fallback, no
+flag), full groups of flipped prefixes (in-lane parity selection), one group
+mixing valid, off-curve and flipped keys, the scalar-tail rule for every size
+1 .. W+1, and a final group shrunk to the tail by a prep reject. The stats
+accounting includes `scalar_tail`.
+
 ## 2026-11-30 - GPU CT scalar multiplication: DPA hardening, CPU-parity signed-digit recoding (`audit/test_regression_gpu_ct_signed_digit_recoding.cpp`)
 
 **Surface.** CUDA `ct::ct_generator_mul`, `ct::ct_scalar_mul` and

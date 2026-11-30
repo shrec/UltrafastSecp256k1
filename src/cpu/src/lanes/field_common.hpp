@@ -20,6 +20,22 @@
 #include <cstddef>
 #include <cstdint>
 
+// SECP256K1_LANES_INLINE: force inlining of the lane field primitives and of
+// the group helpers built on them. Every one of them is a few dozen vector
+// instructions on values that live in registers; an out-of-line call spills
+// and reloads all of them (five or ten vectors per operand) through the
+// stack. GCC's inliner gives up on fe_mul / fe_sqr inside the larger group
+// helpers and emits such calls; Clang does not. Forcing it makes both
+// compilers produce the same register-resident code. Expands to an inline
+// specifier, so it replaces `inline` after `static`.
+#if defined(_MSC_VER) && !defined(__clang__)
+#define SECP256K1_LANES_INLINE __forceinline
+#elif defined(__GNUC__) || defined(__clang__)
+#define SECP256K1_LANES_INLINE inline __attribute__((always_inline))
+#else
+#define SECP256K1_LANES_INLINE inline
+#endif
+
 namespace secp256k1::lanes::field {
 
 // Bits [pos, pos + width) of a 256-bit little-endian 4x64 value (width <= 52).

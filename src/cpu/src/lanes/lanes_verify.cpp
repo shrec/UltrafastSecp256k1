@@ -9,13 +9,14 @@
 // It does everything that is not lane arithmetic -- parse and policy exactly as
 // ecdsa_verify / schnorr_verify / bch_schnorr_verify, s^-1 by one batch
 // inversion per group, the affine pubkey by one batch normalisation per group,
-// BIP-340 lift_x, the BCH 33-byte key decompression, the BIP-340 and BCH
-// challenges, and the GLV split of both coefficients (glv_decompose: u = a +
-// b*lambda with |a|, |b| < 2^128, so the lanes run about half the doublings)
-// -- and hands plain arrays to the per-ISA kernel
-// (lanes_verify_kernels.hpp) through the table lanes_tables.hpp declares. Any
-// entry the kernel cannot decide (prep reject, exceptional lane) gets the
-// scalar verifier's verdict, so the result always equals the scalar one.
+// BIP-340 lift_x, the BIP-340 and BCH challenges, and the GLV split of both
+// coefficients (glv_decompose: u = a + b*lambda with |a|, |b| < 2^128, so the
+// lanes run about half the doublings) -- and hands plain arrays to the per-ISA
+// kernel (lanes_verify_kernels.hpp) through the table lanes_tables.hpp
+// declares. The BCH 33-byte key decompression runs in that kernel, not here.
+// Any entry the kernel cannot decide (prep reject, exceptional lane, a BCH
+// scalar tail) gets the scalar verifier's verdict, so the result always
+// equals the scalar one.
 //
 // PUBLIC DATA ONLY (CT-VERIFY): every input is a signature, key or message.
 // Variable time is correct here; nothing secret passes through.
@@ -129,6 +130,7 @@ void pad_group(LaneVerifyGroup& g, unsigned used, unsigned width) noexcept {
         std::memcpy(g.r + 4 * l, g.r, 32);
         std::memcpy(g.rn + 4 * l, g.rn, 32);
         g.rn_ok |= (g.rn_ok & 1u) << l;
+        g.q_odd |= (g.q_odd & 1u) << l;
     }
 }
 
@@ -385,6 +387,17 @@ bool schnorr_verify_lanes(const SchnorrBatchEntry* entries, std::size_t n, bool*
 // schnorr_verify_lanes: the key is a 33-byte SEC1 encoding whose prefix picks
 // the y root, the challenge is plain SHA-256 (no tag) over r || pubkey33 ||
 // msg32, and the kernel tests y(R) for a quadratic residue, not for parity.
+//
+// The key is decompressed inside the lanes (lv_bch_decompress in
+// lanes_verify_kernels.hpp: y = sqrt(x^3 + 7), the root the prefix names, and
+// an on-curve mask ANDed into the verdict). This side keeps only the byte
+// checks (r < p, 0 < s < n, prefix 02/03, x < p), the challenge and the GLV
+// split; it never computes a square root. A key with no curve point is a
+// false lane verdict, not a fallback.
+//
+// Scalar tail: a final group with at most max(1, width/4) lanes to fill is
+// verified entry by entry with bch_schnorr_verify (LaneVerifyStats::
+// scalar_tail) -- a lane run costs the same however few lanes it uses.
 bool bch_schnorr_verify_lanes(const BchSchnorrBatchEntry* entries, std::size_t n, bool* results,
                               LaneBackend backend, LaneVerifyStats* stats) noexcept {
     if (n == 0) {
@@ -403,8 +416,15 @@ bool bch_schnorr_verify_lanes(const BchSchnorrBatchEntry* entries, std::size_t n
     }
 
     const unsigned width = k->lanes;
+    const unsigned tail_max = (width / 4u > 1u) ? width / 4u : 1u;
     for (std::size_t off = 0; off < n; off += width) {
         const std::size_t m = (n - off < width) ? (n - off) : std::size_t{width};
+        const bool last = (off + m == n);
+        if (last && m <= tail_max) {   // scalar tail, decided before any prep work
+            for (std::size_t j = 0; j < m; ++j) results[off + j] = bch_scalar(entries[off + j]);
+            st.scalar_tail += m;
+            continue;
+        }
         LaneVerifyGroup g{};
         std::size_t lane_entry[kLaneVerifyMaxLanes];
         unsigned used = 0;
@@ -413,53 +433,48 @@ bool bch_schnorr_verify_lanes(const BchSchnorrBatchEntry* entries, std::size_t n
             const BchSchnorrBatchEntry& e = entries[i];
             const std::uint8_t* const sig = e.signature.data();
             const std::uint8_t* const pub = e.pubkey.data();
-            // bch_schnorr_verify's rejects, cheapest first (each one is a false
-            // verdict, so the order changes no result): r >= p; s >= n or
-            // s == 0; then the key: prefix not 02/03, x >= p, x^3 + 7 not a
-            // square.
+            // bch_schnorr_verify's byte-level rejects, cheapest first (each
+            // one is a false verdict, so the order changes no result): r >= p;
+            // s >= n or s == 0; prefix not 02/03; x >= p. The last reject,
+            // x^3 + 7 not a square, is the kernel's on-curve mask.
             std::uint64_t rl[4];
             be32_to_limbs(sig, rl);
             Scalar s;
             bool prep_ok = lt256(rl, kP) && Scalar::parse_bytes_strict(sig + 32, s) && !s.is_zero();
             if (prep_ok) prep_ok = pub[0] == 0x02 || pub[0] == 0x03;
-            FieldElement px;
-            if (prep_ok) prep_ok = FieldElement::parse_bytes_strict(pub + 1, px);
-            FieldElement py;
+            std::uint64_t xl[4];
             if (prep_ok) {
-                // y = sqrt(x^3 + 7), rejected when x^3 + 7 is not a square; of
-                // the two roots, the one whose parity the prefix names (02
-                // even, 03 odd), as bch_schnorr_pubkey_parse does.
-                const FieldElement y2 = px.square() * px + FieldElement::from_uint64(7);
-                py = y2.sqrt();
-                prep_ok = (py.square() == y2);
-                if (prep_ok && ((py.limbs()[0] & 1u) != 0) != (pub[0] == 0x03)) py = py.negate();
-            }
-            Scalar neg_e;
-            if (prep_ok) {
-                // e = SHA256(r || pubkey33 || msg32) mod n: plain SHA-256, not a tagged hash.
-                secp256k1::SHA256 h;
-                h.update(sig, 32);
-                h.update(pub, 33);
-                h.update(e.message.data(), 32);
-                neg_e = Scalar::from_bytes(h.finalize()).negate_var();   // public; e == 0 only zeroes the Q halves
+                be32_to_limbs(pub + 1, xl);
+                prep_ok = lt256(xl, kP);
             }
             if (!prep_ok) {
                 results[i] = bch_scalar(e);
                 ++st.prep_fallback;
                 continue;
             }
+            // e = SHA256(r || pubkey33 || msg32) mod n: plain SHA-256, not a tagged hash.
+            secp256k1::SHA256 h;
+            h.update(sig, 32);
+            h.update(pub, 33);
+            h.update(e.message.data(), 32);
+            const Scalar neg_e = Scalar::from_bytes(h.finalize()).negate_var();   // public; e == 0 only zeroes the Q halves
             if (!put_glv(g, used, s, neg_e)) {   // u1 = s, u2 = -e
                 results[i] = bch_scalar(e);
                 ++st.exceptional_fallback;
                 continue;
             }
-            put4(g.qx + 4 * used, px.limbs());
-            put4(g.qy + 4 * used, py.limbs());
+            std::memcpy(g.qx + 4 * used, xl, 32);   // qy stays zero: the kernel derives y
+            if (pub[0] == 0x03) g.q_odd |= 1u << used;
             std::memcpy(g.r + 4 * used, rl, 32);
             std::memcpy(g.rn + 4 * used, rl, 32);   // unused (rn_ok == 0), still a valid lane input
             lane_entry[used++] = i;
         }
         if (used == 0) continue;
+        if (last && used <= tail_max) {   // prep rejects left a tail-sized final group
+            for (unsigned l = 0; l < used; ++l) results[lane_entry[l]] = bch_scalar(entries[lane_entry[l]]);
+            st.scalar_tail += used;
+            continue;
+        }
         pad_group(g, used, width);
 
         LaneVerifyResult res{};

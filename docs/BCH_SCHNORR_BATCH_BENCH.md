@@ -19,7 +19,7 @@ runs these rows for batch sizes N = 1, 2, 8, 32, 128, 512, 2048 (`--sizes` to ch
 | `ufsecp single` | N x (`bch_schnorr_pubkey_parse` + `bch_schnorr_verify`), one signature at a time |
 | `ufsecp batch` | N x `bch_schnorr_pubkey_parse`, then one `bch_schnorr_batch_verify` |
 | `ufsecp C ABI batch` | one `ufsecp_bch_schnorr_batch_verify` on the 129-byte rows (it parses the keys itself) |
-| `ufsecp lanes <backend>` | N x `bch_schnorr_pubkey_parse`, then one `lanes::bch_schnorr_verify_lanes` with that lane backend (`avx2`, `avx_ifma`, `ifma256`, `ifma512`); one row per available backend, see [The `ufsecp lanes` rows](#the-ufsecp-lanes-rows) |
+| `ufsecp lanes <backend>` | one `lanes::bch_schnorr_verify_lanes` with that lane backend (`avx2`, `avx_ifma`, `ifma256`, `ifma512`) on the wire-form entries, which parses each key exactly once itself; one row per available backend, see [The `ufsecp lanes` rows](#the-ufsecp-lanes-rows) |
 | `ref single` | N x (`secp256k1_ec_pubkey_parse` + `secp256k1_schnorr_verify`) |
 | `ref batch` | N x `secp256k1_ec_pubkey_parse`, then one `secp256k1_schnorr_verify_batch` |
 
@@ -28,8 +28,9 @@ the median, min and max over the timed passes.
 
 - **Same inputs everywhere.** N distinct keys and messages, signed by the
   harness, laid out once before timing. The batch rows (`ufsecp batch`,
-  `ref batch`, `ufsecp lanes <backend>`) all start with N key parses, then
-  make one call; the lanes call parses the keys a second time (see below).
+  `ref batch`) start with N key parses, then make one call; the
+  `ufsecp lanes <backend>` rows make only the lanes call, which parses each
+  key once inside it (see below). Every batch row parses each key once.
 - **Cross-library check first.** Before anything is timed, every
   implementation must accept every set, and must reject the same set with one
   signature corrupted. Any disagreement stops the run with exit code 1 and no
@@ -54,12 +55,22 @@ stream, one per lane, with
 ([`src/cpu/include/secp256k1/lanes.hpp`](../src/cpu/include/secp256k1/lanes.hpp))
 and that backend passed explicitly. Its verdict is, entry by entry, the one
 `bch_schnorr_verify` returns; an entry the lanes cannot decide goes to the
-scalar verifier. Inside the lanes, R = s*G - e*P is a GLV-split dual
-multiplication, and both checks stay projective: x(R) == r as X == r*Z^2, and
-y(R) a quadratic residue as Euler's criterion on Y*Z. A timed call is
-N x `bch_schnorr_pubkey_parse` (the caller-side step of the other batch rows)
-and one lanes call on the wire-form entries. The lanes call decompresses every
-key again itself, so this row does the key decompression twice.
+scalar verifier. The 33-byte key is decompressed inside the lanes (y =
+sqrt(x^3 + 7) by a fixed exponent, the root the 02/03 prefix names, and an
+on-curve mask in the verdict); the host side only checks bytes, hashes the
+challenge and splits the scalars. Inside the lanes, R = s*G - e*P is a
+GLV-split dual multiplication, and both checks stay projective: x(R) == r as
+X == r*Z^2, and y(R) a quadratic residue as Euler's criterion on Y*Z. A timed
+call is one lanes call on the wire-form entries and nothing else, so this row
+decompresses each key once, like the other batch rows.
+
+A final group that would fill at most max(1, width/4) lanes (1 or 2 entries
+on 8 lanes, 1 entry on 4 lanes) is verified with `bch_schnorr_verify` instead
+(the scalar tail, `LaneVerifyStats::scalar_tail`): a lane run costs the same
+however many lanes it fills. So the N=1 row on every backend, and the N=2 row
+on an 8-lane backend, time the scalar verifier through the lanes entry point.
+Before timing, the harness requires every entry of every valid set to be
+decided by the lane kernel or by that scalar tail, with no other fallback.
 
 The harness adds one row per lane backend that is **available**: compiled
 into this build and supported by your CPU, as `UFSECP_CPU_DISABLE` leaves it.
@@ -476,7 +487,7 @@ need the CPU pinning above, but close other GPU work first.
 | `lanes` | `verify_backend` (what the ECDSA / BIP-340 batch verifiers get; `off` unless forced), the field-kernel compiled / available / selected / requested backends and why, `bench_rows` (the backends that got a `ufsecp lanes` row, or `none`) and `bench_rows_rule` (every available backend, or only the one `UFSECP_LANES` names), plus `UFSECP_LANES` and `UFSECP_CPU_DISABLE` as set |
 | `reference` | present or not, include dir, header, library, its git commit and whether that matches the pin |
 | `method` | timer, passes, pass target, warm-up, statistic |
-| `cross_check` | sizes and implementations that passed the pre-timing check; `lanes_rule`, the extra lane-kernel check of the `ufsecp lanes` rows |
+| `cross_check` | sizes and implementations that passed the pre-timing check; `lanes_rule`, the extra check of the `ufsecp lanes` rows (every entry decided by the lane kernel or the scalar tail); `lanes_parse`, that those rows parse each key once, inside the lanes call |
 | `rows[]` | per implementation and N: `lane_backend` (the backend of a `ufsecp lanes` row, `null` on every other row), calls per pass, warm-up calls, passes kept/trimmed, `ns_per_call` and `ns_per_sig` (median, min, max), `sigs_per_sec_median` |
 
 `min` and `max` are the fastest and slowest kept pass after IQR trimming.
@@ -503,6 +514,6 @@ measurements to cite.
 | Windows `LNK2019` on `__imp_secp256k1_*` | the reference was built as a DLL; rebuild it with `-DBUILD_SHARED_LIBS=OFF` |
 | `WARNING: built without optimization` or `NDEBUG is not defined` | not a Release build; reconfigure with `-DCMAKE_BUILD_TYPE=Release` (or `--config Release`) |
 | exit code 1, `CROSS-CHECK FAILED` | the implementations disagree on a signature set; post the full output (see above) |
-| exit code 1, `the lane kernel decided ... valid entries` | a `ufsecp lanes` row would have timed the scalar fallback instead of the lane kernel; post the full output |
+| exit code 1, `the lane kernel decided ... and the scalar tail ... valid entries` | a `ufsecp lanes` row would have timed a prep or exceptional fallback instead of the lane kernel (the documented scalar tail is allowed); post the full output |
 | no `ufsecp lanes` rows | no lane backend is available (not x86-64, a CPU without AVX2, `UFSECP_CPU_DISABLE`), or `UFSECP_LANES=off`; the `lane rows:` header line and `cpu_hwinfo` say which |
 | `ufsecp lanes ifma512` missing on a Zen 4/5 or Ice Lake+ CPU | the OS does not enable AVX-512 state, the feature is masked by `UFSECP_CPU_DISABLE`, or `UFSECP_LANES` names another backend; check `cpu_hwinfo` (`dispatch.lanes.available`) |

@@ -31,11 +31,17 @@
 //     valid signatures under 02 and 03 keys (decided by the lane kernel); every
 //     invalid class -- r, s, message or key corrupted, the key's other root
 //     (prefix flipped), r == p, r >= p, r with no curve point, s == 0, s == n,
-//     s >= n, prefixes 04 and 00, x == p, x >= p, x with no curve point; R
-//     negated (x(R) == r, y(R) not a residue: decided by the lanes, rejected
-//     only by their residue test); R = O (every lane flagged); s at the GLV
-//     corners; all-valid and mixed batches of every size 1 .. max(17, 2W+3);
-//     NULL and n == 0 with stats zeroed;
+//     s >= n, prefixes 04 and 00, x == p, x >= p, x with no curve point; the
+//     in-lane key decompression on full groups -- off-curve x under both
+//     prefixes (rejected by the kernel's on-curve mask, never a fallback),
+//     flipped prefixes (parity selection), and one group mixing valid,
+//     off-curve and flipped keys; R negated (x(R) == r, y(R) not a residue:
+//     decided by the lanes, rejected only by their residue test); R = O (every
+//     lane flagged); s at the GLV corners; the scalar tail (a final group of
+//     at most max(1, W/4) entries goes to bch_schnorr_verify) for every size
+//     1 .. W+1 and for a final group shrunk by a prep reject; all-valid and
+//     mixed batches of every size 1 .. max(17, 2W+3); NULL and n == 0 with
+//     stats zeroed;
 //   * backend None (scalar path) and null arguments.
 //
 // Batch integration (secp256k1/batch_verify.hpp, lane path opt-in): with each
@@ -303,7 +309,8 @@ void compare_batch(const char* label, const std::vector<Entry>& v, LaneBackend b
         check(got[i] == want, label, lanes::lane_backend_name(b), i);
     }
     check(all == expect_all, "return value == AND of verdicts", lanes::lane_backend_name(b), v.size());
-    check(st.lane_verified + st.prep_fallback + st.exceptional_fallback + st.scalar_only == v.size(),
+    check(st.lane_verified + st.prep_fallback + st.exceptional_fallback + st.scalar_only + st.scalar_tail ==
+              v.size(),
           "stats account for every entry", lanes::lane_backend_name(b), v.size());
     if (stats_out) *stats_out = st;
 }
@@ -816,7 +823,7 @@ std::vector<BchEntry> bch_corruptions(const BchEntry& base, const BchEntry& othe
     put_bytes(e.pubkey.data() + 1, ff);              // x >= p (prep)
     out.push_back(e);
     e = base;
-    put_bytes(e.pubkey.data() + 1, off_x);           // x with no curve point (prep)
+    put_bytes(e.pubkey.data() + 1, off_x);           // x with no curve point (lanes: on-curve mask)
     out.push_back(e);
     return out;
 }
@@ -848,13 +855,37 @@ void bch_null_args(LaneBackend b, const std::vector<BchEntry>& sample) {
           name, 0);
 }
 
+// The scalar-tail rule of bch_schnorr_verify_lanes (secp256k1/lanes.hpp): a
+// final group of at most max(1, W/4) entries goes to the scalar verifier.
+// For a batch whose every entry reaches the lanes (no prep reject), the
+// number of entries it sends there.
+std::size_t bch_tail(std::size_t n, unsigned W) {
+    const std::size_t tail_max = std::max(1u, W / 4u);
+    const std::size_t rem = n % W;
+    return (rem != 0 && rem <= tail_max) ? rem : 0;
+}
+
+// `count` distinct x below p with x^3 + 7 not a square (no curve point).
+std::vector<Bytes32> off_curve_xs(std::size_t count) {
+    std::vector<Bytes32> out;
+    for (std::uint64_t v = 0; out.size() < count; ++v) {
+        const FieldElement x = FieldElement::from_uint64(v);
+        const FieldElement y2 = x.square() * x + FieldElement::from_uint64(7);
+        const FieldElement y = y2.sqrt();
+        if (!(y.square() == y2)) out.push_back(x.to_bytes());
+    }
+    return out;
+}
+
 void test_bch(LaneBackend b, Rng& rng) {
     const char* name = lanes::lane_backend_name(b);
     const unsigned W = lanes::lane_backend_width(b);
+    const std::size_t tail_max = std::max(1u, W / 4u);
     LaneVerifyStats st;
 
     // Random valid, keys of both prefixes, a partial final group: every
-    // verdict from the lane kernel, so its x and residue tests accepted each.
+    // verdict from the lane kernel (or, for a tail-sized final group, the
+    // scalar tail), so its decompression, x and residue tests accepted each.
     std::vector<BchEntry> valid;
     std::size_t odd_keys = 0;
     while (valid.size() < 4 * W + 3 || odd_keys == 0 || odd_keys == valid.size()) {
@@ -864,7 +895,9 @@ void test_bch(LaneBackend b, Rng& rng) {
     for (std::size_t i = 0; i < valid.size(); ++i)
         check(bch_ref(valid[i]), "bch test signer output verifies", name, i);
     compare_batch("bch random valid", valid, b, bch_lane, bch_ref, &st);
-    check(st.lane_verified == valid.size(), "bch valid decided by lanes", name, st.lane_verified);
+    check(st.scalar_tail == bch_tail(valid.size(), W) &&
+              st.lane_verified + st.scalar_tail == valid.size(),
+          "bch valid decided by lanes (+ scalar tail)", name, st.lane_verified);
 
     // Every invalid class (bch_corruptions), on W + 1 bases.
     std::vector<BchEntry> bad;
@@ -878,6 +911,50 @@ void test_bch(LaneBackend b, Rng& rng) {
     check(st.lane_verified > 0 && st.prep_fallback > 0, "bch invalid classes use both paths", name, 0);
     const std::size_t bad_lane = st.lane_verified;
 
+    // In-lane key decompression. Every lane of these full groups is decided
+    // by the kernel: no prep fallback, no flag, no scalar tail.
+    //  * x with no curve point, under both prefixes: the on-curve mask makes
+    //    the verdict false;
+    //  * the other root (02 <-> 03, i.e. key -P): the parity selection picks
+    //    the wrong y, and the signature fails;
+    //  * one group mixing valid keys of both parities, off-curve keys and
+    //    flipped prefixes: per-lane masks, the valid lanes still verify.
+    const std::vector<Bytes32> offx = off_curve_xs(2 * W);
+    std::vector<BchEntry> off;
+    for (unsigned i = 0; i < 2 * W; ++i) {
+        BchEntry e = valid[i];
+        put_bytes(e.pubkey.data() + 1, offx[i]);
+        e.pubkey[0] = (i & 1u) ? 0x03 : 0x02;
+        off.push_back(e);
+    }
+    for (std::size_t i = 0; i < off.size(); ++i)
+        check(!bch_ref(off[i]), "bch off-curve key rejected by bch_schnorr_verify", name, i);
+    compare_batch("bch off-curve keys (in lanes)", off, b, bch_lane, bch_ref, &st);
+    check(st.lane_verified == off.size() && st.prep_fallback == 0 && st.exceptional_fallback == 0,
+          "bch off-curve keys decided by the lane on-curve mask", name, st.lane_verified);
+
+    std::vector<BchEntry> flip;
+    for (unsigned i = 0; i < 2 * W; ++i) {
+        BchEntry e = valid[i];
+        e.pubkey[0] ^= 0x01;   // 02 <-> 03
+        flip.push_back(e);
+    }
+    for (std::size_t i = 0; i < flip.size(); ++i)
+        check(!bch_ref(flip[i]), "bch flipped prefix rejected by bch_schnorr_verify", name, i);
+    compare_batch("bch flipped prefix (in-lane parity)", flip, b, bch_lane, bch_ref, &st);
+    check(st.lane_verified == flip.size() && st.prep_fallback == 0,
+          "bch flipped prefixes decided by the lanes", name, st.lane_verified);
+
+    std::vector<BchEntry> mixed_keys;
+    for (unsigned i = 0; i < 3 * W; ++i) {
+        if (i % 3 == 0) mixed_keys.push_back(valid[i]);
+        else if (i % 3 == 1) mixed_keys.push_back(off[i % off.size()]);
+        else mixed_keys.push_back(flip[i % flip.size()]);
+    }
+    compare_batch("bch valid / off-curve / flipped keys in one group", mixed_keys, b, bch_lane, bch_ref, &st);
+    check(st.lane_verified == mixed_keys.size() && st.prep_fallback == 0,
+          "bch mixed key group decided by the lanes", name, st.lane_verified);
+
     // R negated: x(R) == r but y(R) is not a residue. The lanes decide every
     // one (so their x test passed it), and only the residue test rejects it.
     std::vector<BchEntry> neg;
@@ -889,13 +966,16 @@ void test_bch(LaneBackend b, Rng& rng) {
     for (std::size_t i = 0; i < neg.size(); ++i)
         check(!bch_ref(neg[i]), "bch R negated rejected by bch_schnorr_verify", name, i);
     compare_batch("bch R negated (y(R) not a residue)", neg, b, bch_lane, bch_ref, &st);
-    check(st.lane_verified == neg.size(), "bch R negated decided by lanes", name, st.lane_verified);
+    check(st.scalar_tail == bch_tail(neg.size(), W) && st.lane_verified + st.scalar_tail == neg.size(),
+          "bch R negated decided by lanes (+ scalar tail)", name, st.lane_verified);
 
     // R = s*G - e*P = O: every lane flagged and re-verified (false).
     std::vector<BchEntry> inf;
     for (unsigned i = 0; i < 2 * W + 1; ++i) inf.push_back(bch_infinity(rng));
     compare_batch("bch R = O", inf, b, bch_lane, bch_ref, &st);
-    check(st.exceptional_fallback == inf.size(), "every bch R = O lane flagged", name, st.exceptional_fallback);
+    check(st.scalar_tail == bch_tail(inf.size(), W) &&
+              st.exceptional_fallback + st.scalar_tail == inf.size(),
+          "every bch R = O lane flagged", name, st.exceptional_fallback);
 
     // s (the G coefficient) at the GLV corners, r an unrelated x: rejections,
     // still decided by the lanes.
@@ -910,12 +990,39 @@ void test_bch(LaneBackend b, Rng& rng) {
     }
     check(fits, "glv_decompose halves fit 128 bits (the lane slots)", name, 0);
     compare_batch("bch GLV edge s", edge, b, bch_lane, bch_ref, &st);
-    check(st.lane_verified == edge.size(), "bch GLV edge cases decided by lanes", name, st.lane_verified);
+    check(st.scalar_tail == bch_tail(edge.size(), W) && st.lane_verified + st.scalar_tail == edge.size(),
+          "bch GLV edge cases decided by lanes (+ scalar tail)", name, st.lane_verified);
+
+    // Scalar tail, explicitly. All-valid batches of every size 1 .. W+1: a
+    // final group of at most max(1, W/4) entries goes to the scalar verifier,
+    // anything larger to the lanes.
+    for (std::size_t n = 1; n <= W + 1; ++n) {
+        const std::vector<BchEntry> head(valid.begin(), valid.begin() + static_cast<std::ptrdiff_t>(n));
+        compare_batch("bch tail-size batch", head, b, bch_lane, bch_ref, &st);
+        const bool tail = (n % W != 0) && (n % W <= tail_max);
+        check(st.scalar_tail == (tail ? n % W : 0u) && st.lane_verified + st.scalar_tail == n,
+              "bch scalar-tail rule", name, n);
+    }
+    {
+        // A tail-sized group left by prep rejects: W valid, then tail_max
+        // valid plus one s == 0 entry. The final group's tail_max + 1
+        // entries leave tail_max lanes, so they go to the scalar verifier.
+        std::vector<BchEntry> v(valid.begin(), valid.begin() + static_cast<std::ptrdiff_t>(W + tail_max));
+        BchEntry z = valid[W + tail_max];
+        put_bytes(z.signature.data() + 32, Bytes32{});
+        v.push_back(z);
+        compare_batch("bch tail left by a prep reject", v, b, bch_lane, bch_ref, &st);
+        check(st.lane_verified == W && st.prep_fallback == 1 && st.scalar_tail == tail_max,
+              "bch prep reject shrinks the final group to the scalar tail", name, st.scalar_tail);
+    }
 
     // n = 1 .. max(17, 2W+3): every partial group of this width. An all-valid
-    // batch (true, decided by the lanes) and a mixed one from every class.
+    // batch (true, decided by the lanes or the scalar tail) and a mixed one
+    // from every class.
     std::vector<BchEntry> pool = valid;
     pool.insert(pool.end(), bad.begin(), bad.end());
+    pool.insert(pool.end(), off.begin(), off.end());
+    pool.insert(pool.end(), flip.begin(), flip.end());
     pool.insert(pool.end(), neg.begin(), neg.end());
     pool.insert(pool.end(), inf.begin(), inf.end());
     pool.insert(pool.end(), edge.begin(), edge.end());
@@ -923,16 +1030,18 @@ void test_bch(LaneBackend b, Rng& rng) {
     for (unsigned n = 1; n <= max_n && n <= valid.size(); ++n) {
         const std::vector<BchEntry> head(valid.begin(), valid.begin() + static_cast<std::ptrdiff_t>(n));
         compare_batch("bch valid batch", head, b, bch_lane, bch_ref, &st);
-        check(st.lane_verified == n, "bch valid batch decided by lanes", name, n);
+        check(st.scalar_tail == bch_tail(n, W) && st.lane_verified + st.scalar_tail == n,
+              "bch valid batch decided by lanes (+ scalar tail)", name, n);
         std::vector<BchEntry> mix;
         for (unsigned i = 0; i < n; ++i) mix.push_back(pool[rng.u64() % pool.size()]);
         compare_batch("bch mixed batch", mix, b, bch_lane, bch_ref, nullptr);
     }
 
     bch_null_args(b, valid);
-    std::printf("    [%s] bch: %zu valid (%zu with an 03 key), %zu invalid (%zu in lanes), %zu R negated, "
-                "%zu R = O, %zu GLV edge\n",
-                name, valid.size(), odd_keys, bad.size(), bad_lane, neg.size(), inf.size(), edge.size());
+    std::printf("    [%s] bch: %zu valid (%zu with an 03 key), %zu invalid (%zu in lanes), %zu off-curve keys, "
+                "%zu flipped prefixes, %zu R negated, %zu R = O, %zu GLV edge\n",
+                name, valid.size(), odd_keys, bad.size(), bad_lane, off.size(), flip.size(), neg.size(),
+                inf.size(), edge.size());
 }
 
 void test_scalar_backend_and_args(Rng& rng) {
