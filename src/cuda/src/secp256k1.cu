@@ -249,7 +249,10 @@ void schnorr_verify_batch_kernel(
 // Bitcoin Cash 2019 Schnorr verify batch (NOT BIP-340) -- one thread per
 // signature, wire-form inputs, variable-time on public data. results[i] = 1
 // valid / 0 invalid; every thread idx < count writes its byte.
-__global__ __launch_bounds__(128, 2)
+// The s*G comb table (16 KiB) is staged in shared memory once per block; every
+// thread takes part in the copy before the bounds check. __launch_bounds__
+// (128, 3) asks for three resident 128-thread blocks per SM.
+__global__ __launch_bounds__(128, 3)
 void bch_schnorr_verify_batch_kernel(
     const uint8_t* __restrict__ msgs32,       // count x 32 bytes
     const uint8_t* __restrict__ pubkeys33,    // count x 33 bytes (SEC1 compressed)
@@ -257,11 +260,14 @@ void bch_schnorr_verify_batch_kernel(
     uint8_t*       __restrict__ results,
     int count)
 {
+    __shared__ uint64_t gcomb[BCH_GCOMB_WORDS];
+    bch_gcomb_stage(gcomb);
+
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx < count) {
         const size_t i = static_cast<size_t>(idx);
         results[idx] = bch_schnorr_verify_device(
-            sigs64 + i * 64, msgs32 + i * 32, pubkeys33 + i * 33) ? 1u : 0u;
+            sigs64 + i * 64, msgs32 + i * 32, pubkeys33 + i * 33, gcomb) ? 1u : 0u;
     }
 }
 

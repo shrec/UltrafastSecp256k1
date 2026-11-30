@@ -9,7 +9,8 @@
  *   2. ecdsa_verify_batch    -- ECDSA verification
  *   3. schnorr_verify_batch  -- BIP-340 Schnorr verification
  *   3b. bch_schnorr_verify_batch -- Bitcoin Cash 2019 Schnorr verification
- *       (valid + every invalid class, mixed batch, vs ufsecp_bch_schnorr_verify)
+ *       (valid + every invalid class, mixed batch, vs ufsecp_bch_schnorr_verify;
+ *       plus a >= 4096-item random valid/invalid differential batch)
  *   4. ecdh_batch            -- ECDH shared secret
  *   5. hash160_pubkey_batch  -- RIPEMD160(SHA256(pubkey))
  *   6. msm                   -- multi-scalar multiplication
@@ -388,6 +389,144 @@ static void test_bch_schnorr_verify_equiv(ufsecp_gpu_ctx* ctx) {
     CHECK(ufsecp_gpu_bch_schnorr_verify_batch(ctx, valid[0].msg, valid[0].pub, valid[0].sig,
                                               1, &one) == UFSECP_OK && one == 1,
           "bch_schnorr_verify single valid item accepted");
+
+    ufsecp_ctx_destroy(cpu);
+}
+
+/* splitmix64: deterministic generator for the random BCH differential. */
+static uint64_t bch_rng_next(uint64_t& st) {
+    uint64_t z = (st += 0x9E3779B97F4A7C15ULL);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    return z ^ (z >> 31);
+}
+
+static void bch_rng_fill(uint64_t& st, uint8_t* buf, size_t len) {
+    for (size_t i = 0; i < len; i += 8) {
+        const uint64_t v = bch_rng_next(st);
+        for (size_t j = 0; j < 8 && i + j < len; ++j)
+            buf[i + j] = static_cast<uint8_t>(v >> (8 * j));
+    }
+}
+
+/* out = base + small, 32-byte big-endian (base = p or n, so no overflow). */
+static void bch_be_add_small(const uint8_t base[32], uint32_t small, uint8_t out[32]) {
+    uint64_t carry = small;
+    for (int b = 31; b >= 0; --b) {
+        const uint64_t v = uint64_t(base[b]) + (carry & 0xFFu);
+        out[b] = static_cast<uint8_t>(v);
+        carry = (carry >> 8) + (v >> 8);
+    }
+}
+
+/* Random-batch differential: kItems fresh (key, nonce, message) signatures,
+ * about half left valid and the rest corrupted by a randomly chosen class
+ * (R negated, bit flips in every field, random r/s, random key, s -> n - s,
+ * r >= p, s >= n, s = 0, another item's key). Every GPU verdict must equal
+ * ufsecp_bch_schnorr_verify. kItems is not a multiple of the 128-thread block,
+ * so the last block is partial; random s values exercise every comb-table
+ * entry and every Booth digit of the GPU dual multiplication. */
+static void test_bch_schnorr_verify_random_equiv(ufsecp_gpu_ctx* ctx) {
+    std::printf("[gpu_equiv] bch_schnorr_verify_batch random differential\n");
+
+    ufsecp_ctx* cpu = nullptr;
+    CHECK_OK(ufsecp_ctx_create(&cpu), "CPU ctx_create succeeds");
+    if (!cpu) return;
+
+    constexpr size_t kItems   = 4096 + 77;
+    constexpr uint64_t kClasses = 13;   /* invalid classes, picked on odd draws */
+    uint64_t st = 0xB0C4A5E1D2F30466ULL;
+    std::vector<BchEquivItem> items;
+    items.reserve(kItems);
+    size_t built_valid = 0, attempts = 0;
+    while (items.size() < kItems && attempts < 4 * kItems) {
+        ++attempts;
+        BchEquivItem it{};
+        uint8_t priv[32], nonce[32];
+        bch_rng_fill(st, priv, 32);
+        bch_rng_fill(st, nonce, 32);
+        bch_rng_fill(st, it.msg, 32);
+        if (ufsecp_pubkey_create(cpu, priv, it.pub) != UFSECP_OK) continue;
+        if (!bch_test_sign(cpu, priv, it.msg, nonce, it.pub, it.sig, it.neg_sig)) continue;
+        ++built_valid;
+        it.expect = 1;
+        it.what = "valid";
+
+        const uint64_t pick = bch_rng_next(st);
+        const uint64_t r    = bch_rng_next(st);
+        const uint8_t bit   = static_cast<uint8_t>(1u << ((r >> 8) & 7u));
+        if (pick & 1u) {
+            switch ((pick >> 1) % kClasses) {
+            case 0:  std::memcpy(it.sig, it.neg_sig, 64);     it.what = "R negated"; break;
+            case 1:  it.msg[r % 32] ^= bit;                   it.what = "msg bit flipped"; break;
+            case 2:  it.sig[r % 32] ^= bit;                   it.what = "r bit flipped"; break;
+            case 3:  it.sig[32 + r % 32] ^= bit;              it.what = "s bit flipped"; break;
+            case 4:  it.pub[1 + r % 32] ^= bit;               it.what = "pubkey x bit flipped"; break;
+            case 5:  it.pub[0] ^= 0x01;                       it.what = "pubkey parity flipped"; break;
+            case 6:  bch_rng_fill(st, it.sig, 64);            it.what = "random r and s"; break;
+            case 7:  bch_rng_fill(st, it.pub + 1, 32);
+                     it.pub[0] = static_cast<uint8_t>(0x02u | (r & 1u));
+                                                              it.what = "random pubkey x"; break;
+            case 8:  (void)ufsecp_seckey_negate(cpu, it.sig + 32);
+                                                              it.what = "s negated (n - s)"; break;
+            case 9:  bch_be_add_small(kBchFieldP, static_cast<uint32_t>(r >> 32), it.sig);
+                                                              it.what = "r >= p"; break;
+            case 10: bch_be_add_small(kBchOrderN, static_cast<uint32_t>(r >> 32), it.sig + 32);
+                                                              it.what = "s >= n"; break;
+            case 11: std::memset(it.sig + 32, 0, 32);         it.what = "s = 0"; break;
+            default:
+                if (!items.empty()) std::memcpy(it.pub, items.back().pub, 33);
+                else it.pub[0] ^= 0x01;
+                it.what = "another item's key";
+                break;
+            }
+            it.expect = 0;
+        }
+        items.push_back(it);
+    }
+    CHECK(items.size() == kItems, "bch random: every item was built");
+    if (items.empty()) { ufsecp_ctx_destroy(cpu); return; }
+
+    const size_t n = items.size();
+    std::vector<uint8_t> msgs(n * 32), pubs(n * 33), sigs(n * 64), res(n, 0xEE), cpu_res(n, 0);
+    size_t cpu_valid = 0, unmodified_rejected = 0;
+    for (size_t i = 0; i < n; ++i) {
+        std::memcpy(msgs.data() + i * 32, items[i].msg, 32);
+        std::memcpy(pubs.data() + i * 33, items[i].pub, 33);
+        std::memcpy(sigs.data() + i * 64, items[i].sig, 64);
+        cpu_res[i] = ufsecp_bch_schnorr_verify(cpu, items[i].msg, items[i].sig,
+                                               items[i].pub) == UFSECP_OK ? 1 : 0;
+        cpu_valid += cpu_res[i];
+        if (items[i].expect == 1 && cpu_res[i] != 1) ++unmodified_rejected;
+    }
+    CHECK(unmodified_rejected == 0, "bch random: CPU accepts every unmodified signature");
+    CHECK(cpu_valid >= n / 4 && n - cpu_valid >= n / 4,
+          "bch random: batch mixes at least 25% valid and 25% invalid items");
+
+    const auto err = ufsecp_gpu_bch_schnorr_verify_batch(
+        ctx, msgs.data(), pubs.data(), sigs.data(), n, res.data());
+    if (err == UFSECP_ERR_GPU_UNSUPPORTED) {
+        SKIP("bch_schnorr_verify_batch unsupported");
+        ufsecp_ctx_destroy(cpu);
+        return;
+    }
+    CHECK(err == UFSECP_OK, "GPU bch_schnorr_verify_batch (random batch) succeeds");
+    if (err != UFSECP_OK) { ufsecp_ctx_destroy(cpu); return; }
+
+    size_t mismatches = 0;
+    for (size_t i = 0; i < n; ++i) {
+        if (res[i] == cpu_res[i]) continue;
+        if (++mismatches <= 10)
+            std::printf("  FAIL: bch random[%zu] (%s) GPU(%d) != CPU(%d)\n",
+                        i, items[i].what, res[i], cpu_res[i]);
+    }
+    char msg[160];
+    std::snprintf(msg, sizeof(msg),
+                  "bch random: %zu GPU verdicts equal CPU (%zu valid, %zu mismatches)",
+                  n, cpu_valid, mismatches);
+    CHECK(mismatches == 0, msg);
+    std::printf("  bch random: %zu items, %zu CPU-valid, %zu built valid, %zu mismatches\n",
+                n, cpu_valid, built_valid, mismatches);
 
     ufsecp_ctx_destroy(cpu);
 }
@@ -915,6 +1054,7 @@ int main() {
     test_ecdsa_verify_equiv(ctx);
     test_schnorr_verify_equiv(ctx);
     test_bch_schnorr_verify_equiv(ctx);
+    test_bch_schnorr_verify_random_equiv(ctx);
     test_ecdh_equiv(ctx);
     test_hash160_equiv(ctx);
     test_ecrecover_equiv(ctx);

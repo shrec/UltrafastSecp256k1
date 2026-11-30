@@ -44,6 +44,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the Jacobian buckets. Verdicts and sums are unchanged. Guarded by
   `exploit_bch_schnorr_batch_forgery` (affine-vs-Jacobian differential,
   repeated / cancelling / empty buckets) and `regression_pippenger_window_bands`.
+- **CUDA: BCH 2019 Schnorr verify kernel uses its own windowed dual
+  multiplication (#466).** s*G comes from a precomputed two-tooth comb table of G
+  (`bch_schnorr_gtable.cuh`) staged in shared memory once per block; -e*P from a
+  GLV split with Booth-recoded signed 4-bit windows over a per-thread [1..8]*P
+  table. This replaces the shared 1-bit four-point Shamir loop and its per-thread
+  G table for this kernel only; `shamir_double_mul_glv` and the other verifiers
+  are unchanged. The kernel is capped for three 128-thread blocks per SM
+  (`__launch_bounds__(128, 3)`). Verdict rules are unchanged; guarded by a
+  4173-item random GPU-vs-CPU differential in `gpu_ops_equivalence` and the
+  `bch_schnorr_diff` GPU audit module.
 
 ## [4.7.0] - 2026-11-03
 

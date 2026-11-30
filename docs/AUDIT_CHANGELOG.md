@@ -1,5 +1,21 @@
 # Audit Changelog
 
+## 2026-11-30 - CUDA BCH 2019 Schnorr verify: windowed comb kernel (`audit/test_gpu_ops_equivalence.cpp`)
+
+**Surface.** `bch_schnorr_verify_device` / `bch_schnorr_verify_batch_kernel`
+(`src/cuda/include/bch_schnorr.cuh`, `src/cuda/src/secp256k1.cu`, new
+`src/cuda/include/bch_schnorr_gtable.cuh`). Public data only (CT-VERIFY).
+
+**Change.** BCH-specific dual multiplication: two-tooth comb table of G in shared
+memory, GLV + Booth-recoded 4-bit windows over a per-thread [1..8]*P table,
+force-inlined point add/double, `__launch_bounds__(128, 3)`. Every addition goes
+through the checked mixed addition (doubling and infinity handled); verdict
+rules unchanged. The shared `shamir_double_mul_glv` is untouched.
+
+**Tests.** `gpu_ops_equivalence` adds a 4173-item random batch (valid plus 13
+corruption classes) compared item by item with `ufsecp_bch_schnorr_verify`:
+0 mismatches on an RTX 5060 Ti. `gpu_audit_runner` `bch_schnorr_diff` passes.
+
 ## 2026-11-30 - MuSig2 negated-key-term regression: forgery built from the signing secret (`audit/test_regression_musig2_session_token.cpp`)
 
 `test_negated_key_term_rejected` built its forged partial signature from the raw
