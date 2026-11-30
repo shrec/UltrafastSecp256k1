@@ -1,5 +1,19 @@
 # Audit Changelog
 
+## 2026-11-30 - MuSig2 negated-key-term regression: forgery built from the signing secret (`audit/test_regression_musig2_session_token.cpp`)
+
+`test_negated_key_term_rejected` built its forged partial signature from the raw
+secret key `kSk1`. The shim keypair stores the even-Y normalized secret, and
+`kSk1*G` has odd Y, so the signing secret is `-kSk1`: the key term had the wrong
+sign and the "forgery" was `k + 3*key_term`, an ordinary invalid scalar. The
+x-only `musig2_partial_verify` overload was right to reject it, and the check
+"core x-only verify is parity-lenient" failed (CI Shim Security Gate red on dev).
+The key term now comes from `secp256k1_keypair_sec`, checked to map to the
+signer's compressed key, and the test pins the contract: the x-only overload
+accepts exactly `k +- key_term` and rejects any other key term, while the 33-byte
+overload and the shim reject the negated-key-term forgery. No library code
+changed. 45/45 checks.
+
 ## 2026-11-30 - BCH 2019 Schnorr batch: affine Pippenger buckets (`audit/test_exploit_bch_schnorr_batch_forgery.cpp`)
 
 **Surface.** `pippenger_core` bucket phase (`src/cpu/src/pippenger.cpp`, new

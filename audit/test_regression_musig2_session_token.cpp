@@ -232,7 +232,25 @@ static void test_negated_key_term_rejected() {
     Scalar ea = csess.e * kctx.key_coefficients[0];
     if (kctx.Q_negated) ea = ea.negate();
     ea = ea * kctx.gacc;
-    const Scalar key_term = ea * Scalar::from_bytes(kSk1);
+
+    // The key term must use the secret the signer actually signed with, d_1,
+    // the one whose point is cpoint(pk1_comp). That is the keypair's secret,
+    // not kSk1: keypair_create stores the BIP-340 even-Y normalized secret, and
+    // kSk1*G has odd Y, so keypair_sec == -kSk1 here. Building the key term from
+    // kSk1 flipped its sign, so "forged" was k + 3*e*a*g*gacc*d_1, an ordinary
+    // invalid scalar, not the negated-key-term forgery -- which is why the
+    // x-only overload correctly rejected it.
+    unsigned char d1_bytes[32];
+    check(secp256k1_keypair_sec(ctx, d1_bytes, &kp1) == 1, "[negated-key-term] keypair_sec");
+    secp256k1_pubkey d1_pub;
+    unsigned char d1_comp[33];
+    size_t d1_len = 33;
+    check(secp256k1_ec_pubkey_create(ctx, &d1_pub, d1_bytes) == 1 &&
+          secp256k1_ec_pubkey_serialize(ctx, d1_comp, &d1_len, &d1_pub, SECP256K1_EC_COMPRESSED) == 1 &&
+          std::memcmp(d1_comp, pk1_comp, 33) == 0,
+          "[negated-key-term] key term uses the secret whose point is the signer's compressed key");
+    const Scalar key_term = ea * Scalar::from_bytes(d1_bytes);
+    std::memset(d1_bytes, 0, sizeof(d1_bytes));
     // honest s1 = k + key_term  ->  forged = k - key_term
     const Scalar forged = s1 - key_term - key_term;
 
@@ -240,13 +258,18 @@ static void test_negated_key_term_rejected() {
     std::memcpy(pk1_x.data(), pk1_comp + 1, 32);
 
     // Core: the 33-byte overload is exact (BIP-327); the x-only overload is
-    // parity-lenient by contract and still accepts the forgery.
+    // parity-lenient by contract: it accepts exactly k + key_term and
+    // k - key_term, and nothing else.
     check(secp256k1::musig2_partial_verify(s1, cpn1, c1, kctx, csess, 0),
           "[negated-key-term] core 33-byte verify accepts the honest partial sig");
     check(!secp256k1::musig2_partial_verify(forged, cpn1, c1, kctx, csess, 0),
           "[negated-key-term] core 33-byte verify rejects the negated-key-term partial sig");
+    check(secp256k1::musig2_partial_verify(s1, cpn1, pk1_x, kctx, csess, 0),
+          "[negated-key-term] core x-only verify accepts the honest partial sig");
     check(secp256k1::musig2_partial_verify(forged, cpn1, pk1_x, kctx, csess, 0),
           "[negated-key-term] core x-only verify is parity-lenient (documented)");
+    check(!secp256k1::musig2_partial_verify(s1 + key_term, cpn1, pk1_x, kctx, csess, 0),
+          "[negated-key-term] core x-only verify rejects a key term of neither sign");
 
     // Shim: must match upstream libsecp256k1 and return 0 for the forgery.
     secp256k1_musig_partial_sig forged_ps = ps1;
