@@ -1,5 +1,62 @@
 # Audit Changelog
 
+## 2026-11-30 - Metal BCH Schnorr reports unsupported on the Apple Paravirtual device (NF-2026-00051)
+
+**Surface.** `MetalBackend::bch_schnorr_verify_batch`
+(`src/gpu/src/gpu_backend_metal.mm`).
+
+**Finding.** The entry below added the nil-pipeline dispatch guard. It removed
+the GPU hang, but on the re-run `unified_audit` still failed in the same
+modules. Mapping every pipeline-compile failure to its audit module showed the
+cause:
+
+- Module 47 fails to compile `range_proof_poly_batch`.
+- Modules 48-80 then compile and run their Metal kernels correctly
+  (`ecdsa_verify_lbtc_columns`, `lbtc_hash256_var`, `lbtc_merkle_pair`, ...).
+- Module 86 fails to compile `bch_schnorr_verify_batch` (NF-2026-00048).
+- From that call on, every compile in the process fails, including the same
+  lbtc kernels that worked in modules 48-54 and
+  `bip352_decompress_points_kernel`.
+
+On the `macos-14` image (job 126967754262, the first run after the BCH kernel
+landed) the same failed BCH compile left `unified_audit` passing. The
+process-wide breakage is therefore new with the `macos-15` paravirtual compiler.
+
+**Fix.** On a device whose name contains "Paravirtual",
+`bch_schnorr_verify_batch` clears `out_results` and returns `Unsupported`
+without compiling the pipeline. Real Apple GPUs keep the native path. Every
+caller already accepts `UFSECP_ERR_GPU_UNSUPPORTED` (`gpu_backend_matrix`,
+`gpu_host_api_negative`, `gpu_ops_equivalence`). `check_gpu_backend_parity.py`
+still classifies Metal BCH as native. The runtime check is the macOS CI run.
+
+## 2026-11-30 - Metal runtime refuses to dispatch a pipeline that failed to compile (`audit/test_regression_metal_buffer_binding_order.cpp`, MBB-4)
+
+**Surface.** `MetalRuntime::dispatch_1d`, `dispatch_sync` and
+`dispatch_sync_checked` (`src/metal/src/metal_runtime.mm`).
+
+**Finding.** On the first `CI / macos (Release)` run on the `macos-15` image,
+module 47 (GPU Bulletproof poly-check) asks for `range_proof_poly_batch`. The
+runner's Apple Paravirtual device cannot compile that kernel. `make_pipeline`
+cached the failure as a nil pipeline, but the dispatch functions still encoded
+the nil pipeline state. Each such dispatch hung the GPU
+(`kIOGPUCommandBufferCallbackErrorHang`).
+
+The process-wide "Compilation failed" errors that turned the BIP-352 modules and
+`gpu_abi_gate` GROW-1..4 red have a different cause: the failed
+`bch_schnorr_verify_batch` compile. The entry above covers it.
+
+**Fix.** All three dispatch functions return before encoding if
+`!pipeline.valid()`, and `dispatch_sync_checked` returns `false`. The guard sits
+in the shared runtime, so every caller fails closed through its existing
+dispatch-failure path. No caller had to change.
+
+**Test.** MBB-4 is a source-level check that needs no GPU. Every
+`MetalRuntime::` function that calls `setComputePipelineState:` must test
+`!pipeline.valid()` first, and it must find at least three such functions.
+Negative control: against the previous `metal_runtime.mm`, all three MBB-4 checks
+fail (327/330); with the fix, 330/330 pass. The runtime check is the next
+macOS CI run.
+
 ## 2026-11-30 - CUDA BCH 2019 Schnorr verify: windowed comb kernel (`audit/test_gpu_ops_equivalence.cpp`)
 
 **Surface.** `bch_schnorr_verify_device` / `bch_schnorr_verify_batch_kernel`

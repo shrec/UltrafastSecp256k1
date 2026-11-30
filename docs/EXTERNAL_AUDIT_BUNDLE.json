@@ -51,8 +51,8 @@
     {
       "exists": true,
       "path": "docs/BACKEND_ASSURANCE_MATRIX.md",
-      "sha256": "3eb84ec02a8fbad5a47bfed2ac0c89446e9f6b4dad952608e7e1a913bd598e76",
-      "size": 94541
+      "sha256": "165559ad5db257615cdf6f465d6d077a69149520d5252323b2d22600559c6067",
+      "size": 94755
     },
     {
       "exists": true,
@@ -200,27 +200,15 @@
           {
             "findings": [
               {
-                "message": "15 files modified/deleted since graph build (2026-11-30T12:22:57)",
+                "message": "2 files modified/deleted since graph build (2026-11-30T19:09:54)",
                 "severity": "WARN"
               },
               {
-                "message": "MODIFIED: README.md",
+                "message": "MODIFIED: docs/INCIDENT_DRILL_LOG.json",
                 "severity": "INFO"
               },
               {
-                "message": "MODIFIED: docs/API_SECURITY_CONTRACTS.json",
-                "severity": "INFO"
-              },
-              {
-                "message": "MODIFIED: docs/ASSURANCE_CLAIMS.json",
-                "severity": "INFO"
-              },
-              {
-                "message": "MODIFIED: docs/AUDIT_COVERAGE.md",
-                "severity": "INFO"
-              },
-              {
-                "message": "MODIFIED: docs/AUDIT_REPORT.md",
+                "message": "MODIFIED: docs/SECURITY_AUTONOMY_KPI.json",
                 "severity": "INFO"
               }
             ],
@@ -272,7 +260,7 @@
           {
             "findings": [
               {
-                "message": "71 CTest targets not in TEST_MATRIX.md: ${_name}_shim, bip324_kat_cuda, bip327_keyagg_vectors, bip327_sign_verify_vectors, bip327_tweak_sign",
+                "message": "72 CTest targets not in TEST_MATRIX.md: ${_name}_shim, bip324_kat_cuda, bip327_keyagg_vectors, bip327_sign_verify_vectors, bip327_tweak_sign",
                 "severity": "WARN"
               }
             ],
@@ -414,11 +402,11 @@
           {
             "findings": [
               {
-                "message": "Mutation report age: 230.2 days (threshold: 14)",
+                "message": "Mutation report age: 230.5 days (threshold: 14)",
                 "severity": "INFO"
               },
               {
-                "message": "Mutation report is stale (230.2 > 14 days) \u2014 rerun recommended",
+                "message": "Mutation report is stale (230.5 > 14 days) \u2014 rerun recommended",
                 "severity": "WARN"
               }
             ],
@@ -428,11 +416,11 @@
           {
             "findings": [
               {
-                "message": "Total crash risks: 15 (div_zero=15)",
+                "message": "Total crash risks: 17 (div_zero=17)",
                 "severity": "INFO"
               },
               {
-                "message": "6 crash risks in CT-sensitive production code",
+                "message": "7 crash risks in CT-sensitive production code",
                 "severity": "WARN"
               }
             ],
@@ -652,7 +640,7 @@
                 "severity": "INFO"
               },
               {
-                "message": "Source graph \"files\" has 1894 rows (threshold: 200)",
+                "message": "Source graph \"files\" has 1900 rows (threshold: 200)",
                 "severity": "PASS"
               }
             ],
@@ -838,11 +826,11 @@
           "value": {
             "dirty": false,
             "ref": "dev",
-            "sha": "1b9d4ad4d7b9ea9ea4daa722e14918258b2ffce1",
-            "short": "1b9d4ad4d7"
+            "sha": "d07af9487f7d77065184dd8faaf49bc9e0e9e830",
+            "short": "d07af9487f"
           }
         },
-        "generated_at": "2026-11-30T12:53:28.723021+00:00",
+        "generated_at": "2026-11-30T19:21:47.758138+00:00",
         "platform": "Linux",
         "provenance": {
           "build_flags": {
@@ -859,12 +847,12 @@
             },
             "flags_hash": "b08a96ecab2b5a95"
           },
-          "collected_at": "2026-11-30T12:53:28.722915+00:00",
+          "collected_at": "2026-11-30T19:21:47.758035+00:00",
           "git": {
             "dirty": false,
             "ref": "dev",
-            "sha": "1b9d4ad4d7b9ea9ea4daa722e14918258b2ffce1",
-            "short": "1b9d4ad4d7"
+            "sha": "d07af9487f7d77065184dd8faaf49bc9e0e9e830",
+            "short": "d07af9487f"
           },
           "platform": {
             "machine": "x86_64",
@@ -885,7 +873,7 @@
           },
           "version": "4.7.0"
         },
-        "run_id": "audit_gate-1b9d4ad4d7-20261130T125328",
+        "run_id": "audit_gate-d07af9487f-20261130T192147",
         "runner": "audit_gate",
         "schema_version": "1.0.0",
         "sections": [
@@ -1040,32 +1028,17 @@
               {
                 "check_id": "p6__graph_freshness",
                 "severity": "advisory:medium",
-                "title": "15 files modified/deleted since graph build (2026-11-30T12:22:57)"
+                "title": "2 files modified/deleted since graph build (2026-11-30T19:09:54)"
               },
               {
                 "check_id": "p6__graph_freshness",
                 "severity": "info",
-                "title": "MODIFIED: README.md"
+                "title": "MODIFIED: docs/INCIDENT_DRILL_LOG.json"
               },
               {
                 "check_id": "p6__graph_freshness",
                 "severity": "info",
-                "title": "MODIFIED: docs/API_SECURITY_CONTRACTS.json"
-              },
-              {
-                "check_id": "p6__graph_freshness",
-                "severity": "info",
-                "title": "MODIFIED: docs/ASSURANCE_CLAIMS.json"
-              },
-              {
-                "check_id": "p6__graph_freshness",
-                "severity": "info",
-                "title": "MODIFIED: docs/AUDIT_COVERAGE.md"
-              },
-              {
-                "check_id": "p6__graph_freshness",
-                "severity": "info",
-                "title": "MODIFIED: docs/AUDIT_REPORT.md"
+                "title": "MODIFIED: docs/SECURITY_AUTONOMY_KPI.json"
               }
             ],
             "name": "P6: Graph Freshness",
@@ -1127,7 +1100,7 @@
               {
                 "check_id": "p8__test_documentation",
                 "severity": "advisory:medium",
-                "title": "71 CTest targets not in TEST_MATRIX.md: ${_name}_shim, bip324_kat_cuda, bip327_keyagg_vectors, bip327_sign_verify_vectors, bip327_tweak_sign"
+                "title": "72 CTest targets not in TEST_MATRIX.md: ${_name}_shim, bip324_kat_cuda, bip327_keyagg_vectors, bip327_sign_verify_vectors, bip327_tweak_sign"
               }
             ],
             "name": "P8: Test Documentation",
@@ -1300,12 +1273,12 @@
               {
                 "check_id": "p2__mutation_evidence_freshness",
                 "severity": "info",
-                "title": "Mutation report age: 230.2 days (threshold: 14)"
+                "title": "Mutation report age: 230.5 days (threshold: 14)"
               },
               {
                 "check_id": "p2__mutation_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "Mutation report is stale (230.2 > 14 days) \u2014 rerun recommended"
+                "title": "Mutation report is stale (230.5 > 14 days) \u2014 rerun recommended"
               }
             ],
             "name": "P2: Mutation Evidence Freshness",
@@ -1316,12 +1289,12 @@
               {
                 "check_id": "p3__crash_risks",
                 "severity": "info",
-                "title": "Total crash risks: 15 (div_zero=15)"
+                "title": "Total crash risks: 17 (div_zero=17)"
               },
               {
                 "check_id": "p3__crash_risks",
                 "severity": "advisory:medium",
-                "title": "6 crash risks in CT-sensitive production code"
+                "title": "7 crash risks in CT-sensitive production code"
               }
             ],
             "name": "P3: Crash Risks",
@@ -1584,7 +1557,7 @@
               {
                 "check_id": "g-12__source_graph_quality",
                 "severity": "pass",
-                "title": "Source graph \"files\" has 1894 rows (threshold: 200)"
+                "title": "Source graph \"files\" has 1900 rows (threshold: 200)"
               }
             ],
             "name": "G-12: Source Graph Quality",
@@ -1795,12 +1768,12 @@
           }
         ],
         "summary": {
-          "advisory": 80,
+          "advisory": 77,
           "blocking": 0,
-          "info": 60,
+          "info": 57,
           "sections": 34,
           "skipped_sections": 0,
-          "total_findings": 140,
+          "total_findings": 137,
           "warnings": 20
         },
         "verdict": "PASS with advisory"
@@ -1808,8 +1781,8 @@
       "passing": true,
       "required": true,
       "returncode": 0,
-      "stderr_sha256": "8f31aa0bdd9a3af0f52ff4c5797f38c23ee976f4cede720f30c1ddd32e83b6ca",
-      "stdout_sha256": "e112edcf68120bdad5f4be01b284b4593fcfabcd9093e122416840e6588b792e"
+      "stderr_sha256": "c3a44954da9ceedfab61aaa4857c3a4130f28f0883bf93287a8dd6bd4d1d53ba",
+      "stdout_sha256": "f4e0599251c63885971245081b9ad156152fb2d95623ba5a748c5d9c7b47052a"
     },
     {
       "name": "audit_gap_report_strict",
@@ -2111,13 +2084,13 @@
         "gates_skipped": 0,
         "gates_total": 8,
         "overall_pass": true,
-        "timestamp": "2026-11-30T12:53:40.855762+00:00"
+        "timestamp": "2026-11-30T19:21:58.809019+00:00"
       },
       "passing": true,
       "required": true,
       "returncode": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "stdout_sha256": "c3bd2883127e882208b184c1e73dcc2c77f02d5658f3bfeba25bc19ee5565cdf"
+      "stdout_sha256": "bb164117c4a60f08de9c5f3bd4385f7b02fafc5b91c242cd87acebe03d5f9405"
     },
     {
       "name": "supply_chain_gate",
@@ -2163,19 +2136,19 @@
         "checks_total": 5,
         "failing_checks": [],
         "overall_pass": true,
-        "timestamp": "2026-11-30T12:53:41.057259+00:00"
+        "timestamp": "2026-11-30T19:21:58.996030+00:00"
       },
       "passing": true,
       "required": true,
       "returncode": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "stdout_sha256": "311995480403b5bbc324cd9e8e35469418a844a529162f9fbe7c814dea91b290"
+      "stdout_sha256": "55b072b90f77378949edb2f6d85bd4e7dbc2fcc4cbf363c2f497d6006376ae72"
     }
   ],
-  "generated_at": "2026-11-30T12:53:41.080125+00:00",
+  "generated_at": "2026-11-30T19:21:59.025397+00:00",
   "git": {
     "branch": "dev",
-    "commit": "1b9d4ad4d7b9ea9ea4daa722e14918258b2ffce1",
+    "commit": "d07af9487f7d77065184dd8faaf49bc9e0e9e830",
     "dirty": true
   },
   "repo_root": "/home/shrek/Secp256k1/Secp256K1fast/libs/UltrafastSecp256k1",

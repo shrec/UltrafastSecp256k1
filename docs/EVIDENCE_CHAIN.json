@@ -1,8 +1,8 @@
 {
   "version": 1,
   "description": "Tamper-resistant evidence chain for audit verdicts",
-  "last_updated": "2026-11-30T12:54:14.593131+00:00",
-  "records_count": 25,
+  "last_updated": "2026-11-30T16:09:14.499389+00:00",
+  "records_count": 26,
   "records": [
     {
       "who": "security_autonomy_check.py",
@@ -303,6 +303,18 @@
       "reason": "manual refresh breaking SLA deadlock 2026-11-30",
       "signed_by_ci": false,
       "signature": "c0eb1ce6bbb1770876ae009c3c10b5d81d5eef76f142dcb95ac77b885ccc2ce2"
+    },
+    {
+      "who": "caas-evidence-refresh",
+      "what": "nightly-evidence-refresh",
+      "when": "2026-11-30T16:09:14.499154+00:00",
+      "commit": "d90bfb30fe0b9958df52a9112ea3a5fb37c650cb",
+      "run_id": "46456914196",
+      "binary_hash": "n/a",
+      "verdict": "pass",
+      "reason": "automated-nightly-2026-11-30",
+      "signed_by_ci": true,
+      "signature": "8de1f7c16fe9a7b1ba94af2430b18a99f0eff047a13b4cde485127cf6f9c9bc0"
     }
   ]
 }
