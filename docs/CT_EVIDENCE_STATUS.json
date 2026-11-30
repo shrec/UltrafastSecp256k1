@@ -35,9 +35,9 @@
       "arch_compiler": "x86-64 (gcc-14, clang-17); arm64 via ct-arm64",
       "freshness_days": 90,
       "severity": "blocking",
-      "last_verified": "2026-09-06",
+      "last_verified": "2026-11-30",
       "status": "pass",
-      "notes": "CT signing core. Deterministic CT authority is ct-verif + valgrind-ct (blocking CI workflows). Committed evidence re-run 2026-09-06 at HEAD 05879fe0749a3a2050510dd35f395aa72d25e837 (gcc-14 14.2.0, Release, x86-64-v2): exploit_ct_systematic 12/12 PASS; signing_ct_scalar_correctness_regression PASS inside unified_audit_runner (467/467 modules, 262.9 s). The valgrind-ct / ct-verif tool verdicts remain not_evaluated on push and were NOT re-derived here: SECP256K1_CT_VALGRIND has no CMake plumbing, so the classify/declassify markers are no-ops and test_ct_verif_formal skips in every build (knowledge-base CT-VERIF-LANE-INERT-001, open)."
+      "notes": "CT signing core. Deterministic CT authority is ct-verif + valgrind-ct (blocking CI workflows). Committed evidence re-run 2026-11-30 at HEAD a3a89798 (gcc-14 14.2.0, Release, out/ci-audit): exploit_ct_systematic 12/12 PASS; signing_ct_scalar_correctness_regression PASS inside unified_audit_runner --section exploit_poc (277/277 modules, 0 failed, same sources). The valgrind-ct / ct-verif tool verdicts were NOT re-derived here: SECP256K1_CT_VALGRIND still has no CMake plumbing (knowledge-base CT-VERIF-LANE-INERT-001, open), so this date covers the committed-evidence re-run only."
     },
     {
       "id": "CT-SCHNORR-SIGN",
@@ -57,9 +57,9 @@
       "arch_compiler": "x86-64 (gcc-14, clang-17)",
       "freshness_days": 90,
       "severity": "blocking",
-      "last_verified": "2026-09-06",
+      "last_verified": "2026-11-30",
       "status": "pass",
-      "notes": "Schnorr CT signing path. Committed evidence re-run 2026-09-06 at HEAD 05879fe0749a3a2050510dd35f395aa72d25e837 (gcc-14 14.2.0, Release, x86-64-v2): regression_schnorr_ct_arithmetic PASS (HIGH-03 + HIGH-06). The valgrind-ct / ct-verif tool verdicts remain not_evaluated on push and were NOT re-derived here: SECP256K1_CT_VALGRIND has no CMake plumbing, so the classify/declassify markers are no-ops and test_ct_verif_formal skips in every build (knowledge-base CT-VERIF-LANE-INERT-001, open)."
+      "notes": "Schnorr CT signing path. Committed evidence re-run 2026-11-30 at HEAD a3a89798 (gcc-14 14.2.0, Release, out/ci-audit): regression_schnorr_ct_arithmetic PASS (HIGH-03+HIGH-06). The valgrind-ct / ct-verif tool verdicts were NOT re-derived here: SECP256K1_CT_VALGRIND still has no CMake plumbing (knowledge-base CT-VERIF-LANE-INERT-001, open), so this date covers the committed-evidence re-run only."
     },
     {
       "id": "CT-ECDSA-RECOVER-SIGN",
@@ -80,9 +80,9 @@
       "arch_compiler": "x86-64 (gcc-14, clang-17)",
       "freshness_days": 90,
       "severity": "blocking",
-      "last_verified": "2026-09-06",
+      "last_verified": "2026-11-30",
       "status": "pass",
-      "notes": "Recovery-id derivation CT (regressed by bug002). Committed evidence re-run 2026-09-06 at HEAD 05879fe0749a3a2050510dd35f395aa72d25e837 (gcc-14 14.2.0, Release, x86-64-v2): exploit_recoverable_sign_ct 24/24 PASS and exploit_bug002_recovery_ct 31/31 PASS. recovery.cpp was last modified 2026-09-03 (the in-place point-op wave), which is what aged this row past its SLO. audit/test_ct_verif_formal.cpp also gained a ct::ecdsa_sign_recoverable classify/declassify case on this date, closing the gap where the ctgrind harness covered every other secret-bearing signing path but not this one. The valgrind-ct / ct-verif tool verdicts remain not_evaluated on push and were NOT re-derived here: SECP256K1_CT_VALGRIND has no CMake plumbing, so the classify/declassify markers are no-ops and test_ct_verif_formal skips in every build (knowledge-base CT-VERIF-LANE-INERT-001, open)."
+      "notes": "Recovery-id derivation CT (regressed by bug002). Committed evidence re-run 2026-11-30 at HEAD a3a89798 (gcc-14 14.2.0, Release, out/ci-audit): exploit_recoverable_sign_ct 24/24 PASS; exploit_bug002_recovery_ct 31/31 PASS. The valgrind-ct / ct-verif tool verdicts were NOT re-derived here: SECP256K1_CT_VALGRIND still has no CMake plumbing (knowledge-base CT-VERIF-LANE-INERT-001, open), so this date covers the committed-evidence re-run only."
     },
     {
       "id": "CT-KEYPAIR-SECKEY",
@@ -103,9 +103,9 @@
       "arch_compiler": "x86-64 (gcc-14, clang-17)",
       "freshness_days": 90,
       "severity": "blocking",
-      "last_verified": "2026-09-06",
+      "last_verified": "2026-11-30",
       "status": "pass",
-      "notes": "Secret-key -> pubkey CT derivation + zero-secret rejection. Committed evidence re-run 2026-09-06 at HEAD 05879fe0749a3a2050510dd35f395aa72d25e837 (gcc-14 14.2.0, Release, x86-64-v2): regression_ct_secret_is_zero 28/28 PASS. The valgrind-ct / ct-verif tool verdicts remain not_evaluated on push and were NOT re-derived here: SECP256K1_CT_VALGRIND has no CMake plumbing, so the classify/declassify markers are no-ops and test_ct_verif_formal skips in every build (knowledge-base CT-VERIF-LANE-INERT-001, open)."
+      "notes": "Secret-key -> pubkey CT derivation + zero-secret rejection. Committed evidence re-run 2026-11-30 at HEAD a3a89798 (gcc-14 14.2.0, Release, out/ci-audit): regression_ct_secret_is_zero 28/28 PASS. The valgrind-ct / ct-verif tool verdicts were NOT re-derived here: SECP256K1_CT_VALGRIND still has no CMake plumbing (knowledge-base CT-VERIF-LANE-INERT-001, open), so this date covers the committed-evidence re-run only."
     },
     {
       "id": "CT-SCALAR-INVERSE",
@@ -124,9 +124,9 @@
       "arch_compiler": "x86-64 / arm64 with __int128 (see residual RR-NEW-01)",
       "freshness_days": 90,
       "severity": "warning",
-      "last_verified": "2026-09-06",
+      "last_verified": "2026-11-30",
       "status": "pass",
-      "notes": "WARNING severity: documented residual RR-NEW-01 (RESIDUAL_RISK_REGISTER.md) — on platforms without __int128 (WASM, MSVC 32-bit) the fallback multiplication chain is variable-time; not a Bitcoin Core target. Committed evidence re-run 2026-09-06 at HEAD 05879fe0749a3a2050510dd35f395aa72d25e837 (gcc-14 14.2.0, Release, x86-64-v2): regression_ct_scalar_inverse_zero 451/451 checks PASS. audit/test_ct_verif_formal.cpp also gained a ct::scalar_inverse classify/declassify case (random secrets plus the 1 / n-1 / 0 boundary) on this date. The valgrind-ct / ct-verif tool verdicts remain not_evaluated on push and were NOT re-derived here: SECP256K1_CT_VALGRIND has no CMake plumbing, so the classify/declassify markers are no-ops and test_ct_verif_formal skips in every build (knowledge-base CT-VERIF-LANE-INERT-001, open)."
+      "notes": "WARNING severity: documented residual RR-NEW-01 (RESIDUAL_RISK_REGISTER.md) — on platforms without __int128 (WASM, MSVC 32-bit) the fallback multiplication chain is variable-time; not a Bitcoin Core target. Committed evidence re-run 2026-11-30 at HEAD a3a89798 (gcc-14 14.2.0, Release, out/ci-audit): regression_ct_scalar_inverse_zero 451/451 PASS. The valgrind-ct / ct-verif tool verdicts were NOT re-derived here: SECP256K1_CT_VALGRIND still has no CMake plumbing (knowledge-base CT-VERIF-LANE-INERT-001, open), so this date covers the committed-evidence re-run only."
     },
     {
       "id": "CT-RFC6979-NONCE",
@@ -146,9 +146,9 @@
       "arch_compiler": "x86-64 (gcc-14, clang-17)",
       "freshness_days": 90,
       "severity": "blocking",
-      "last_verified": "2026-08-26",
+      "last_verified": "2026-11-30",
       "status": "pass",
-      "notes": "Fixed 2-iteration CT nonce loop (hedged + deterministic). Re-verified 2026-08-26 at HEAD 40072110f2494f3d9aee4a7252686c4e64844f76: RFC 6979 official vectors 2/2 PASS and randomized pairs 200/200 PASS (0 mismatches)."
+      "notes": "Fixed 2-iteration CT nonce loop (hedged + deterministic). Committed evidence re-run 2026-11-30 at HEAD a3a89798 (gcc-14 14.2.0, Release, out/ci-audit): regression_rfc6979_ct_loop 4/4 PASS; exploit_ecdsa_rfc6979_kat 28/28 PASS. The valgrind-ct / ct-verif tool verdicts were NOT re-derived here: SECP256K1_CT_VALGRIND still has no CMake plumbing (knowledge-base CT-VERIF-LANE-INERT-001, open), so this date covers the committed-evidence re-run only."
     },
     {
       "id": "CT-GPU-PUBLIC-DATA-BOUNDARY",

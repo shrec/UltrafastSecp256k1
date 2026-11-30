@@ -230,9 +230,16 @@ ComputePipeline MetalRuntime::make_pipeline(const std::string& function_name) {
         id<MTLComputePipelineState> pipeline =
             [impl_->device newComputePipelineStateWithFunction:func error:&error];
         if (!pipeline) {
+            // [error description] keeps the domain, code and userInfo -- the
+            // device compiler's reason, which localizedDescription reduces to
+            // "Compilation failed".
             std::cerr << "[Metal] ERROR: Failed to create pipeline for "
                       << function_name << ": "
-                      << [[error localizedDescription] UTF8String] << "\n";
+                      << (error ? [[error description] UTF8String] : "no NSError") << "\n";
+            // Cache the failure as nil (valid() == false on the next lookup): a
+            // failed compile costs the same seconds on every retry and cannot
+            // succeed against the same library.
+            impl_->pipeline_cache[function_name] = nil;
             return ComputePipeline();
         }
         

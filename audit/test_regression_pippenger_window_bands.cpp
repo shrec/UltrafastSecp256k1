@@ -388,6 +388,157 @@ int test_regression_pippenger_window_bands_run() {
               "GLV pippenger: n = 0 -> infinity");
     }
 
+    // ---- (7) affine buckets == Jacobian buckets -------------------------
+    // PippengerBuckets::kAffine sums each bucket in affine coordinates with one
+    // batched inversion per pairing round; kJacobian is the mixed-addition
+    // bucket fill. Same digits, same windows, so the two must give the same
+    // point for EVERY input -- including the exceptional affine pairs (the
+    // same point twice: a doubling; P and -P: infinity) and empty buckets. The
+    // engine is driven directly at forced window widths, so every signed
+    // width is covered whatever the band tables say, and the adversarial sets
+    // are also checked against Strauss, which shares no bucket code.
+    printf("\n--- (7) affine bucket accumulation == Jacobian buckets ---\n");
+    {
+        using secp256k1::PippengerBuckets;
+        auto both = [](const std::vector<Scalar>& sc, const std::vector<Point>& pt,
+                       unsigned c, unsigned bits, const char* what) {
+            Point const a = secp256k1::detail::pippenger_core_for_test(
+                sc.data(), pt.data(), sc.size(), c, bits, PippengerBuckets::kAffine);
+            Point const j = secp256k1::detail::pippenger_core_for_test(
+                sc.data(), pt.data(), sc.size(), c, bits, PippengerBuckets::kJacobian);
+            char msg[192];
+            std::snprintf(msg, sizeof msg, "c=%u bits=%u n=%zu %s: affine == Jacobian buckets",
+                          c, bits, sc.size(), what);
+            check(same_point(a, j), msg);
+            return a;
+        };
+        auto vs_strauss = [](const Point& got, const std::vector<Scalar>& sc,
+                             const std::vector<Point>& pt, const char* what) {
+            char msg[192];
+            std::snprintf(msg, sizeof msg, "n=%zu %s: affine buckets == strauss", sc.size(), what);
+            check(same_point(got, secp256k1::multi_scalar_mul(sc.data(), pt.data(), sc.size())), msg);
+        };
+        auto short_scalar = []() { return Scalar::from_limbs({nx(), nx(), 0, 0}); };
+
+        // Random input at every window width, full-length and 128-bit scalars.
+        for (unsigned c : {5u, 7u, 8u, 9u, 10u}) {
+            for (std::size_t n : {std::size_t{33}, std::size_t{200}, std::size_t{1000}}) {
+                auto const pt = random_points(n);
+                std::vector<Scalar> full(n), half(n);
+                for (std::size_t i = 0; i < n; ++i) {
+                    full[i] = rand_scalar();
+                    half[i] = short_scalar();
+                }
+                Point const r = both(full, pt, c, 256, "random");
+                both(half, pt, c, 129, "random 128-bit");
+                if (n == 200 && c == 7) vs_strauss(r, full, pt, "random c=7");
+            }
+        }
+
+        // Adversarial sets at c = 7 and c = 8 (the widths the batch verifiers
+        // reach), n = 256.
+        std::size_t const n = 256;
+        for (unsigned c : {7u, 8u}) {
+            auto const base = random_points(n);
+            Scalar const k = rand_scalar();
+
+            // One point, one scalar: every window puts all n in one bucket, so
+            // every pairing round is all doublings.
+            std::vector<Point> same(n, base[0]);
+            std::vector<Scalar> one_k(n, k);
+            vs_strauss(both(one_k, same, c, 256, "one point n times (doublings)"),
+                       one_k, same, "one point n times");
+
+            // P, -P, P', -P', ... with one scalar: the first round cancels
+            // every pair; every bucket ends empty and the sum is O.
+            std::vector<Point> pm(n);
+            for (std::size_t i = 0; i < n; i += 2) {
+                pm[i] = base[i];
+                pm[i + 1] = base[i].negate();
+            }
+            Point const z = both(one_k, pm, c, 256, "P, -P pairs (cancellation)");
+            check(z.is_infinity(), "P, -P pairs with one scalar sum to infinity (affine buckets)");
+
+            // A, A, B, -B, C, D runs with one scalar: doubling, cancellation
+            // and an ordinary addition in the same round.
+            std::vector<Point> mix(n - n % 6);
+            for (std::size_t i = 0; i + 5 < mix.size(); i += 6) {
+                mix[i] = base[i];
+                mix[i + 1] = base[i];
+                mix[i + 2] = base[i + 2];
+                mix[i + 3] = base[i + 2].negate();
+                mix[i + 4] = base[i + 4];
+                mix[i + 5] = base[i + 5];
+            }
+            std::vector<Scalar> mix_k(mix.size(), k);
+            vs_strauss(both(mix_k, mix, c, 256, "doubling + cancel + add in one round"),
+                       mix_k, mix, "doubling + cancel + add");
+
+            // Scalars all 1: one bucket of one window holds every point, every
+            // other bucket and window is empty.
+            std::vector<Scalar> ones(n, Scalar::one());
+            vs_strauss(both(ones, base, c, 256, "all scalars 1 (one bucket)"),
+                       ones, base, "all scalars 1");
+
+            // Carry-forcing scalars: every window carries (n-1), or only the
+            // top one is set (2^255).
+            std::vector<Scalar> nm1(n, scalar_n_minus_1());
+            both(nm1, base, c, 256, "all scalars n-1");
+            std::array<std::uint8_t, 32> top{};
+            top[0] = 0x80;
+            std::vector<Scalar> t255(n, Scalar::from_bytes(top));
+            both(t255, base, c, 256, "all scalars 2^255");
+
+            // Random scalars over few distinct points, some negated, some
+            // infinity: many repeats spread over many buckets.
+            std::vector<Point> few(n);
+            std::vector<Scalar> few_k(n);
+            for (std::size_t i = 0; i < n; ++i) {
+                Point const P = base[i % 5];
+                few[i] = (i % 3 == 0) ? P.negate() : P;
+                few_k[i] = (i % 4 == 0) ? k : rand_scalar();
+            }
+            few[7] = Point::infinity();
+            few[100] = Point::infinity();
+            vs_strauss(both(few_k, few, c, 256, "five points, repeats, negations, infinities"),
+                       few_k, few, "five points with repeats");
+
+            // Jacobian inputs: kAffine is asked for but the engine must take
+            // the Jacobian scatter (all_affine is false); same answer.
+            auto const jac = make_points(n, false);
+            std::vector<Scalar> rk(n);
+            for (std::size_t i = 0; i < n; ++i) rk[i] = rand_scalar();
+            vs_strauss(both(rk, jac, c, 256, "Jacobian inputs"), rk, jac, "Jacobian inputs");
+        }
+
+        // pippenger_msm_glv_short in both modes on both sides of every band
+        // edge of its window table (m = 2*n_full + n_short): 96|97, 640|641,
+        // 4096|4097.
+        struct Edge { std::size_t nf, ns; };
+        const Edge edges[] = {{32, 32}, {32, 33}, {213, 214}, {213, 215}, {1365, 1366}, {1365, 1367}};
+        for (const Edge& e : edges) {
+            auto const fp = random_points(e.nf);
+            auto const sp = random_points(e.ns);
+            std::vector<Scalar> fk(e.nf), sk(e.ns);
+            for (auto& s : fk) s = rand_scalar();
+            for (auto& s : sk) s = short_scalar();
+            sk[0] = Scalar::from_limbs({0, 0, 1, 0});   // a "short" scalar of 2^128: split
+            Point const a = secp256k1::pippenger_msm_glv_short(
+                fk.data(), fp.data(), e.nf, sk.data(), sp.data(), e.ns, PippengerBuckets::kAffine);
+            Point const j = secp256k1::pippenger_msm_glv_short(
+                fk.data(), fp.data(), e.nf, sk.data(), sp.data(), e.ns, PippengerBuckets::kJacobian);
+            Point const d = secp256k1::pippenger_msm_glv_short(
+                fk.data(), fp.data(), e.nf, sk.data(), sp.data(), e.ns);
+            char msg[160];
+            std::snprintf(msg, sizeof msg, "glv_short m=%zu: affine == Jacobian buckets",
+                          2 * e.nf + e.ns);
+            check(same_point(a, j), msg);
+            std::snprintf(msg, sizeof msg, "glv_short m=%zu: default form is the Jacobian sum",
+                          2 * e.nf + e.ns);
+            check(same_point(d, j), msg);
+        }
+    }
+
     printf("\n[regression_pippenger_window_bands] %d/%d checks passed\n",
            g_pass, g_pass + g_fail);
     return (g_fail > 0) ? 1 : 0;

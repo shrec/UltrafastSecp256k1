@@ -234,6 +234,34 @@ struct CTGLVDecomposition {
     uint64_t k2_neg;
 };
 
+// CT (a * b) >> 384, rounded at bit 383. A fixed 4x4 schoolbook product, and
+// the rounding bit is added as a carry instead of being branched on (the
+// shared secp256k1::cuda::mul_shift_384 branches on it, and here a is secret).
+// b is a GLV lattice constant; for every 256-bit a the result is < 2^129.
+__device__ __forceinline__
+void ct_mul_shift_384(const uint64_t a[4], const uint64_t b[4], uint64_t r[4]) {
+    uint64_t prod[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    for (int i = 0; i < 4; i++) {
+        uint64_t carry = 0;
+        for (int j = 0; j < 4; j++) {
+            uint64_t const lo = a[i] * b[j];
+            uint64_t hi = __umul64hi(a[i], b[j]);
+            uint64_t s = prod[i + j] + lo;
+            hi += (uint64_t)(s < lo);
+            s += carry;
+            hi += (uint64_t)(s < carry);
+            prod[i + j] = s;
+            carry = hi;
+        }
+        prod[i + 4] = carry;
+    }
+    uint64_t const round_bit = prod[5] >> 63;
+    r[0] = prod[6] + round_bit;
+    r[1] = prod[7] + (uint64_t)(r[0] < round_bit);
+    r[2] = 0;
+    r[3] = 0;
+}
+
 // CT GLV decomposition: k = k1 + k2*lambda (mod n)
 // No branches on k value. Uses CT comparison for sign selection.
 __device__ inline CTGLVDecomposition ct_glv_decompose(const Scalar* k) {
@@ -241,8 +269,8 @@ __device__ inline CTGLVDecomposition ct_glv_decompose(const Scalar* k) {
 
     // Step 1: c1 = round(k * g1 / 2^384), c2 = round(k * g2 / 2^384)
     uint64_t c1_limbs[4], c2_limbs[4];
-    mul_shift_384(k->limbs, GLV_G1, c1_limbs);
-    mul_shift_384(k->limbs, GLV_G2, c2_limbs);
+    ct_mul_shift_384(k->limbs, GLV_G1, c1_limbs);
+    ct_mul_shift_384(k->limbs, GLV_G2, c2_limbs);
 
     Scalar c1, c2;
     for (int i = 0; i < 4; i++) {
@@ -298,6 +326,63 @@ __device__ inline CTGLVDecomposition ct_glv_decompose(const Scalar* k) {
     result.k2_neg = k2_is_neg;
 
     return result;
+}
+
+// --- CT signed-digit recoding (DPA hardening, CPU-parity signed-digit recoding)
+// Port of the scalar side of scalar_mul_jac in src/cpu/src/ct_point.cpp, same
+// constants and window size.
+//
+// A GROUP_SIZE-bit group b of v stands for the odd digit 2*b - (2^GROUP_SIZE - 1)
+// (Hamburg, eprint 2012/309, section 3.3), so every digit is odd and nonzero.
+// Over CT_SD_GROUPS * CT_SD_GROUP_SIZE = 130 bits, the bits of v represent
+// 2*v - (2^130 - 1). With s = (k + K_CONST)/2, s = s1 + lambda*s2 (GLV, |s1|,
+// |s2| < 2^128) and v_i = s_i + 2^128 (ct_glv_make_v, so 0 <= v_i < 2^129):
+//   (2*v1 - (2^130 - 1)) + lambda*(2*v2 - (2^130 - 1))
+//     = 2*s - (2^129 - 1)*(1 + lambda) = 2*s - K_CONST = k   (mod n).
+// The GPU uses the CPU window (5 bits, 26 groups, 16 odd multiples): the
+// odd-multiple table is the same size as the old 16-entry 4-bit table, so
+// register and local-memory pressure does not grow.
+constexpr int CT_SD_GROUP_SIZE = 5;
+constexpr int CT_SD_TABLE_SIZE = 1 << (CT_SD_GROUP_SIZE - 1);   // 16 odd multiples
+constexpr int CT_SD_GROUPS     = 26;                            // ceil(129 / 5)
+
+// K_CONST = (2^129 - 1) * (1 + lambda) mod n (CPU scalar_mul_jac K_CONST)
+__device__ __constant__ static const uint64_t CT_SD_K_CONST[4] = {
+    0xb5c2c1dcde9798d9ULL, 0x589ae84826ba29e4ULL,
+    0xc2bdd6bf7c118d6bULL, 0xa4e88a7dcb13034eULL
+};
+
+// v = 2^128 + k_abs when k_neg == 0, 2^128 - k_abs when k_neg is all-ones.
+// k_abs < 2^128, so neither branch-free form wraps. Port of ct_glv_make_v.
+__device__ __forceinline__
+void ct_glv_make_v(const Scalar* k_abs, uint64_t k_neg, Scalar* v) {
+    const uint64_t two128[4] = {0, 0, 1, 0};
+    uint64_t pos[4], neg[4];
+    add256(pos, k_abs->limbs, two128);
+    sub256(neg, two128, k_abs->limbs);
+    ct_select256(v->limbs, neg, pos, k_neg);
+}
+
+// k -> (v1, v2): s = (k + K_CONST)/2, CT GLV split of s, offset both halves.
+__device__ inline void ct_signed_digit_recode(const Scalar* k, Scalar* v1, Scalar* v2) {
+    Scalar kc;
+    for (int i = 0; i < 4; i++) kc.limbs[i] = CT_SD_K_CONST[i];
+    Scalar t, s;
+    scalar_add(k, &kc, &t);
+    scalar_half(&t, &s);
+    CTGLVDecomposition glv = ct_glv_decompose(&s);
+    ct_glv_make_v(&glv.k1, glv.k1_neg, v1);
+    ct_glv_make_v(&glv.k2, glv.k2_neg, v2);
+}
+
+// The 5-bit group b -> (|digit| index, sign mask): b's top bit is the sign
+// (1 = positive); index = low bits of b, or of ~b when negative; |digit| = 2*index + 1.
+__device__ __forceinline__
+void ct_sd_digit(uint64_t b, uint64_t* index, uint64_t* neg_mask) {
+    uint64_t const negative = ((b >> (CT_SD_GROUP_SIZE - 1)) & 1) ^ 1;
+    uint64_t const m = bool_to_mask(negative);
+    *neg_mask = m;
+    *index = (m ^ b) & (uint64_t)(CT_SD_TABLE_SIZE - 1);
 }
 
 } // namespace ct

@@ -472,7 +472,7 @@ jobs:
 
   # -- macOS (AppleClang + Metal GPU) -----------------------------------------
   macos:
-    runs-on: macos-14
+    runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
@@ -542,7 +542,7 @@ jobs:
 
   # -- iOS (CMake + Xcode, ARM64) ---------------------------------------------
   ios:
-    runs-on: macos-14
+    runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
@@ -576,7 +576,7 @@ jobs:
 
   # -- iOS XCFramework --------------------------------------------------------
   ios-xcframework:
-    runs-on: macos-14
+    runs-on: macos-15
     needs: [ios]
 
     steps:
