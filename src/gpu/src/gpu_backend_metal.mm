@@ -862,6 +862,17 @@ public:
 
         std::memset(out_results, 0, count);
 
+        /* TODO(parity): NF-2026-00048 / NF-2026-00051. The Apple Paravirtual
+         * device (the GPU of macOS virtual machines, the CI runners included)
+         * cannot compile this kernel. On macOS 15 that failed compile also
+         * makes every later pipeline compile in the process fail, so one BCH
+         * call there disables the whole Metal backend for the process. Report
+         * it unsupported on that device instead of compiling it. */
+        if (runtime_->device_info().name.find("Paravirtual") != std::string::npos)
+            return set_error(GpuError::Unsupported,
+                             "Metal: bch_schnorr_verify_batch is not supported on the Apple "
+                             "Paravirtual device (its pipeline does not compile there)");
+
         auto err = ensure_library();
         if (err != GpuError::Ok) return err;
 

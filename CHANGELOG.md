@@ -105,10 +105,13 @@ only gains functions (`UFSECP_ABI_VERSION` stays 4).
   - Kernels for CUDA (`src/cuda/include/bch_schnorr.cuh`), OpenCL and Metal:
     one thread per signature, two-block SHA-256 challenge, GLV Shamir, residue
     test on Y*Z and projective x check. Metal is code-complete but not
-    runtime-verified: the shader library builds, but on the GitHub macOS
-    runner's paravirtual GPU the `bch_schnorr_verify_batch` pipeline fails to
-    compile and the call returns a launch error. Apple Silicon validation is
-    pending (NF-2026-00048).
+    runtime-verified: the shader library builds, but the Apple Paravirtual
+    device (the GPU of macOS VMs, including the GitHub runners) cannot compile
+    the `bch_schnorr_verify_batch` pipeline. On macOS 15, that failed compile
+    also makes every later pipeline compile in the same process fail.
+    Therefore, on that device the call returns `UFSECP_ERR_GPU_UNSUPPORTED` and
+    does not attempt the compile. Apple Silicon validation is still pending
+    (NF-2026-00048, NF-2026-00051).
   - `MetalRuntime::make_pipeline` now caches a failed pipeline compile instead
     of repeating it on every call, and logs the full `NSError`.
   - Every item is checked against `ufsecp_bch_schnorr_verify` on valid and
@@ -431,8 +434,8 @@ only gains functions (`UFSECP_ABI_VERSION` stays 4).
 ### Fixed
 - **Metal no longer dispatches a pipeline that failed to compile.**
   Previously, when a kernel failed to compile, `MetalRuntime` still encoded the
-  dispatch with a nil pipeline state. On the macOS CI paravirtual GPU this hung
-  the device, and every later kernel in the same process then failed to compile.
+  dispatch with a nil pipeline state, and on the macOS CI paravirtual GPU each
+  such dispatch hung the device.
   The dispatch functions now refuse an invalid pipeline and report it through
   the caller's existing fail-closed path. Audit check `MBB-4` covers this.
 - **OpenCL and Metal CT mixed addition returns the point at infinity for
