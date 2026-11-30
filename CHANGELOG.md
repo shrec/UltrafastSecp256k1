@@ -7,55 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Security
-- **GPU CT k*G and k*P: DPA hardening, CPU-parity signed-digit recoding.** The
-  CUDA, OpenCL and Metal constant-time multipliers use the CPU `scalar_mul_jac`
-  recoding (K_CONST transform, signed odd 5-bit digits, odd-multiple tables) and
-  seed the accumulator from the first lookup; no table entry is the identity.
-  Results and signatures are unchanged. Also fixed in the same path: the
-  OpenCL/Metal CT scalar halving keeps the carry of a + n. Guarded by the audit
-  module `regression_gpu_ct_signed_digit_recoding` and the GPU runner checks
-  `ct_signed_digit` (CUDA) and `ct_glv_scalar_mul` (OpenCL).
-
-### Changed
-- **CPU lanes: BCH 2019 Schnorr lane verify reworked (#466).**
-  `lanes::bch_schnorr_verify_lanes` decompresses each 33-byte key inside the
-  lane kernel: a fixed-exponent square root, the root picked by lane mask, and
-  an on-curve mask in the verdict. The host side no longer computes a square
-  root, and a key with no curve point is rejected in the lanes rather than by
-  the scalar fallback. The lane field primitives and the group helpers that
-  call them are force-inlined (`SECP256K1_LANES_INLINE`, GCC/Clang/MSVC), so
-  GCC no longer emits out-of-line `fe_mul` / `fe_sqr` calls in the lane group
-  operations. A final group that would fill at most max(1, width/4) lanes is
-  verified with `bch_schnorr_verify`, counted in the new
-  `LaneVerifyStats::scalar_tail` and documented in `secp256k1/lanes.hpp`. The
-  `ufsecp lanes` rows of `bench_bch_schnorr` now call only the lanes entry
-  point, so each key is parsed once instead of twice. Verdicts are unchanged.
-  ECDSA and BIP-340 lane verify are unchanged apart from the shared inlining.
-  Guarded by `test_lanes_verify_differential` (off-curve keys, flipped
-  prefixes and mixed key groups in the lanes, every tail size).
-- **CPU: BCH 2019 Schnorr algebraic batch sums its Pippenger buckets in affine
-  coordinates (#466).** Each pairing round collects the pending additions of
-  every bucket, inverts all their denominators with one batched inversion and
-  applies affine additions; a doubling (same point twice) and a cancellation
-  (P and -P) are detected before the inversion and handled exactly, and a round
-  with too few pairs finishes on Jacobian additions. `PippengerBuckets::kAffine`
-  is used by `bch_schnorr_batch_verify` only; other `pippenger_core` callers keep
-  the Jacobian buckets. Verdicts and sums are unchanged. Guarded by
-  `exploit_bch_schnorr_batch_forgery` (affine-vs-Jacobian differential,
-  repeated / cancelling / empty buckets) and `regression_pippenger_window_bands`.
-- **CUDA: BCH 2019 Schnorr verify kernel uses its own windowed dual
-  multiplication (#466).** s*G comes from a precomputed two-tooth comb table of G
-  (`bch_schnorr_gtable.cuh`) staged in shared memory once per block; -e*P from a
-  GLV split with Booth-recoded signed 4-bit windows over a per-thread [1..8]*P
-  table. This replaces the shared 1-bit four-point Shamir loop and its per-thread
-  G table for this kernel only; `shamir_double_mul_glv` and the other verifiers
-  are unchanged. The kernel is capped for three 128-thread blocks per SM
-  (`__launch_bounds__(128, 3)`). Verdict rules are unchanged; guarded by a
-  4173-item random GPU-vs-CPU differential in `gpu_ops_equivalence` and the
-  `bch_schnorr_diff` GPU audit module.
-
-## [4.7.0] - 2026-11-03
+## [4.7.0] - 2026-11-30
 
 A feature release with faster verification and new CPU and GPU paths. The C ABI
 only gains functions (`UFSECP_ABI_VERSION` stays 4).
@@ -72,6 +24,16 @@ only gains functions (`UFSECP_ABI_VERSION` stays 4).
   AVX2, AVX-IFMA and AVX-512 IFMA backends and GLV. It is opt-in until it has
   been measured on the target microarchitecture.
 - **A CPU feature view, a measurement kit and Intel SDE CI.**
+
+### Security
+- **GPU CT k*G and k*P: DPA hardening, CPU-parity signed-digit recoding.** The
+  CUDA, OpenCL and Metal constant-time multipliers use the CPU `scalar_mul_jac`
+  recoding (K_CONST transform, signed odd 5-bit digits, odd-multiple tables) and
+  seed the accumulator from the first lookup; no table entry is the identity.
+  Results and signatures are unchanged. Also fixed in the same path: the
+  OpenCL/Metal CT scalar halving keeps the carry of a + n. Guarded by the audit
+  module `regression_gpu_ct_signed_digit_recoding` and the GPU runner checks
+  `ct_signed_digit` (CUDA) and `ct_glv_scalar_mul` (OpenCL).
 
 ### Added
 - **CPU: Bitcoin Cash 2019 Schnorr verification, single and batch (#466).**
@@ -313,6 +275,42 @@ only gains functions (`UFSECP_ABI_VERSION` stays 4).
   `docs/AUDIT_CHANGELOG.md` 2026-10-02.
 
 ### Changed
+- **CPU lanes: BCH 2019 Schnorr lane verify reworked (#466).**
+  `lanes::bch_schnorr_verify_lanes` decompresses each 33-byte key inside the
+  lane kernel: a fixed-exponent square root, the root picked by lane mask, and
+  an on-curve mask in the verdict. The host side no longer computes a square
+  root, and a key with no curve point is rejected in the lanes rather than by
+  the scalar fallback. The lane field primitives and the group helpers that
+  call them are force-inlined (`SECP256K1_LANES_INLINE`, GCC/Clang/MSVC), so
+  GCC no longer emits out-of-line `fe_mul` / `fe_sqr` calls in the lane group
+  operations. A final group that would fill at most max(1, width/4) lanes is
+  verified with `bch_schnorr_verify`, counted in the new
+  `LaneVerifyStats::scalar_tail` and documented in `secp256k1/lanes.hpp`. The
+  `ufsecp lanes` rows of `bench_bch_schnorr` now call only the lanes entry
+  point, so each key is parsed once instead of twice. Verdicts are unchanged.
+  ECDSA and BIP-340 lane verify are unchanged apart from the shared inlining.
+  Guarded by `test_lanes_verify_differential` (off-curve keys, flipped
+  prefixes and mixed key groups in the lanes, every tail size).
+- **CPU: BCH 2019 Schnorr algebraic batch sums its Pippenger buckets in affine
+  coordinates (#466).** Each pairing round collects the pending additions of
+  every bucket, inverts all their denominators with one batched inversion and
+  applies affine additions; a doubling (same point twice) and a cancellation
+  (P and -P) are detected before the inversion and handled exactly, and a round
+  with too few pairs finishes on Jacobian additions. `PippengerBuckets::kAffine`
+  is used by `bch_schnorr_batch_verify` only; other `pippenger_core` callers keep
+  the Jacobian buckets. Verdicts and sums are unchanged. Guarded by
+  `exploit_bch_schnorr_batch_forgery` (affine-vs-Jacobian differential,
+  repeated / cancelling / empty buckets) and `regression_pippenger_window_bands`.
+- **CUDA: BCH 2019 Schnorr verify kernel uses its own windowed dual
+  multiplication (#466).** s*G comes from a precomputed two-tooth comb table of G
+  (`bch_schnorr_gtable.cuh`) staged in shared memory once per block; -e*P from a
+  GLV split with Booth-recoded signed 4-bit windows over a per-thread [1..8]*P
+  table. This replaces the shared 1-bit four-point Shamir loop and its per-thread
+  G table for this kernel only; `shamir_double_mul_glv` and the other verifiers
+  are unchanged. The kernel is capped for three 128-thread blocks per SM
+  (`__launch_bounds__(128, 3)`). Verdict rules are unchanged; guarded by a
+  4173-item random GPU-vs-CPU differential in `gpu_ops_equivalence` and the
+  `bch_schnorr_diff` GPU audit module.
 - **GPU C ABI batch calls reuse their device buffers (CUDA, OpenCL).** The
   `ufsecp_gpu_*` batch calls allocated and freed their device buffers on every
   call. Each backend now keeps grow-only device scratch, behind a mutex, and
