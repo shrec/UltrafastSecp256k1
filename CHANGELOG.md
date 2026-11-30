@@ -429,6 +429,12 @@ only gains functions (`UFSECP_ABI_VERSION` stays 4).
   per signature.
 
 ### Fixed
+- **Metal no longer dispatches a pipeline that failed to compile.**
+  Previously, when a kernel failed to compile, `MetalRuntime` still encoded the
+  dispatch with a nil pipeline state. On the macOS CI paravirtual GPU this hung
+  the device, and every later kernel in the same process then failed to compile.
+  The dispatch functions now refuse an invalid pipeline and report it through
+  the caller's existing fail-closed path. Audit check `MBB-4` covers this.
 - **OpenCL and Metal CT mixed addition returns the point at infinity for
   P + (-P).** `ct_point_add_mixed` in `secp256k1_ct_point.cl` and
   `secp256k1_ct_point.h` handled P == Q specially, but not P == -Q. In that case

@@ -288,6 +288,11 @@ void MetalRuntime::dispatch_1d(const ComputePipeline& pipeline,
                                 uint32_t grid_size,
                                 uint32_t threadgroup_size,
                                 const std::vector<MetalBuffer*>& buffers) {
+    if (!pipeline.valid()) {   // see dispatch_sync_checked
+        std::cerr << "[Metal] dispatch refused: pipeline '" << pipeline.label()
+                  << "' was not created\n";
+        return;
+    }
     @autoreleasepool {
         id<MTLCommandBuffer> cmd_buf = [impl_->command_queue commandBuffer];
         id<MTLComputeCommandEncoder> encoder = [cmd_buf computeCommandEncoder];
@@ -311,6 +316,11 @@ void MetalRuntime::dispatch_sync(const ComputePipeline& pipeline,
                                   uint32_t grid_size,
                                   uint32_t threadgroup_size,
                                   const std::vector<MetalBuffer*>& buffers) {
+    if (!pipeline.valid()) {   // see dispatch_sync_checked
+        std::cerr << "[Metal] dispatch refused: pipeline '" << pipeline.label()
+                  << "' was not created\n";
+        return;
+    }
     @autoreleasepool {
         id<MTLCommandBuffer> cmd_buf = [impl_->command_queue commandBuffer];
         id<MTLComputeCommandEncoder> encoder = [cmd_buf computeCommandEncoder];
@@ -346,6 +356,15 @@ bool MetalRuntime::dispatch_sync_checked(const ComputePipeline& pipeline,
                                           uint32_t grid_size,
                                           uint32_t threadgroup_size,
                                           const std::vector<MetalBuffer*>& buffers) {
+    // A pipeline whose compile failed is nil (make_pipeline caches it that
+    // way). Encoding a dispatch with a nil pipeline state hangs the macOS CI
+    // paravirtual GPU, and after that hang every later pipeline in the process
+    // fails to compile too. Refuse it here, once, for every caller.
+    if (!pipeline.valid()) {
+        std::cerr << "[Metal] dispatch refused: pipeline '" << pipeline.label()
+                  << "' was not created\n";
+        return false;
+    }
     @autoreleasepool {
         id<MTLCommandBuffer> cmd_buf = [impl_->command_queue commandBuffer];
         id<MTLComputeCommandEncoder> encoder = [cmd_buf computeCommandEncoder];

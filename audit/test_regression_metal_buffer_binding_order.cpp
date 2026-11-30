@@ -434,6 +434,32 @@ int test_regression_metal_buffer_binding_order_run() {
         }
     }
 
+    // MBB-4: MetalRuntime never encodes a dispatch with a nil pipeline. A failed
+    // compile is cached as nil; dispatching it hung the macOS CI paravirtual GPU,
+    // and every later pipeline in that process then failed to compile, so one ZK
+    // kernel the device cannot compile turned the BIP-352 modules red. Every
+    // function that calls setComputePipelineState must test pipeline.valid() first.
+    {
+        std::string const rt = audit_read_source_file("src/metal/src/metal_runtime.mm");
+        CHECK(!rt.empty(), "MBB-4: src/metal/src/metal_runtime.mm resolves from any CWD");
+        std::string const enc = "setComputePipelineState:";
+        std::string const fn_tag = "MetalRuntime::";
+        int n_enc = 0;
+        for (std::size_t p = rt.find(enc); p != std::string::npos; p = rt.find(enc, p + 1)) {
+            ++n_enc;
+            std::size_t const fn = rt.rfind(fn_tag, p);
+            std::size_t const guard =
+                (fn == std::string::npos) ? std::string::npos : rt.find("!pipeline.valid()", fn);
+            std::string const name =
+                (fn == std::string::npos) ? std::string("?") : ident_at(rt, fn + fn_tag.size());
+            CHECK(guard != std::string::npos && guard < p,
+                  "MBB-4: MetalRuntime::" + name + " refuses an invalid pipeline before encoding it");
+        }
+        CHECK(n_enc >= 3,
+              "MBB-4: found the encoding dispatch functions (dispatch_1d, dispatch_sync, "
+              "dispatch_sync_checked)");
+    }
+
     std::printf("\n[regression_metal_buffer_binding_order] %d/%d checks passed\n",
                 g_pass, g_pass + g_fail);
     return (g_fail > 0) ? 1 : 0;

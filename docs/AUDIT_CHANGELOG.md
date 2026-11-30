@@ -1,5 +1,37 @@
 # Audit Changelog
 
+## 2026-11-30 - Metal runtime refuses to dispatch a pipeline that failed to compile (`audit/test_regression_metal_buffer_binding_order.cpp`, MBB-4)
+
+**Surface.** `MetalRuntime::dispatch_1d`, `dispatch_sync` and
+`dispatch_sync_checked` (`src/metal/src/metal_runtime.mm`).
+
+**Finding.** The first `CI / macos (Release)` run on the `macos-15` image
+failed `unified_audit`. The underlying error was in module 47 (GPU Bulletproof
+poly-check): the runner's Apple Paravirtual device cannot compile
+`range_proof_poly_batch`. `make_pipeline` caches that failure as a nil pipeline,
+but the dispatch functions still encoded the nil pipeline state. That caused a
+GPU hang (`kIOGPUCommandBufferCallbackErrorHang`), and from then on every
+pipeline in the same process failed with "Compilation failed", including
+`hash160_batch` and `bip352_decompress_points_kernel`.
+
+The BIP-352 modules (CT varbase, SW-BIP352, LO-bit, FC-4) and `gpu_abi_gate`
+GROW-1..4 then failed inside the unified runner. They pass in their own
+processes in the same job (the standalone `gpu_abi_gate` ctest passed, GROW
+included), so they were victims of the hang, not regressions. The Metal audit
+runner's per-module results match the last green `macos-14` run exactly.
+
+**Fix.** All three dispatch functions return before encoding if
+`!pipeline.valid()`, and `dispatch_sync_checked` returns `false`. The guard sits
+in the shared runtime, so every caller fails closed through its existing
+dispatch-failure path. No caller had to change.
+
+**Test.** MBB-4 is a source-level check that needs no GPU. Every
+`MetalRuntime::` function that calls `setComputePipelineState:` must test
+`!pipeline.valid()` first, and it must find at least three such functions.
+Negative control: against the previous `metal_runtime.mm`, all three MBB-4 checks
+fail (327/330); with the fix, 330/330 pass. The runtime check is the next
+macOS CI run.
+
 ## 2026-11-30 - CUDA BCH 2019 Schnorr verify: windowed comb kernel (`audit/test_gpu_ops_equivalence.cpp`)
 
 **Surface.** `bch_schnorr_verify_device` / `bch_schnorr_verify_batch_kernel`
