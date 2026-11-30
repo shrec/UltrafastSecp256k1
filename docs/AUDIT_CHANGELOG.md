@@ -1,5 +1,26 @@
 # Audit Changelog
 
+## 2026-11-30 - BCH 2019 Schnorr batch: affine Pippenger buckets (`audit/test_exploit_bch_schnorr_batch_forgery.cpp`)
+
+**Surface.** `pippenger_core` bucket phase (`src/cpu/src/pippenger.cpp`, new
+`PippengerBuckets::kAffine`), used by `bch_schnorr_batch_verify`
+(`src/cpu/src/bch_schnorr.cpp`). Public data only (CT-VERIFY).
+
+**Change.** Buckets accumulate in affine coordinates: each round pairs the pending
+points of every bucket, inverts all pair denominators with one Montgomery-trick
+inversion and applies affine additions. Exceptional pairs are classified before
+the inversion (x1 == x2: doubling if y1 == y2, cancellation if y1 == -y2), so no
+zero denominator is ever inverted; a zero batch product (unreachable for curve
+points) drops the whole MSM back to the Jacobian path. Rounds with fewer than 16
+pairs finish on Jacobian mixed additions. Same group element as the Jacobian
+path for every input.
+
+**Tests.** `exploit_bch_schnorr_batch_forgery` adds an affine-vs-Jacobian
+differential through `detail::pippenger_core_for_test` on random and adversarial
+inputs (the same point repeated, P and -P in one bucket, many points in one
+bucket, empty buckets, every window-band edge); `regression_pippenger_window_bands`
+covers both bucket modes.
+
 ## 2026-11-30 - BCH 2019 Schnorr lane verify: in-lane key decompression and scalar tail (`audit/test_lanes_verify_differential.cpp`)
 
 **Surface.** `lanes::bch_schnorr_verify_lanes` (`src/cpu/src/lanes/lanes_verify.cpp`)

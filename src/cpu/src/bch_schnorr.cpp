@@ -286,11 +286,20 @@ Scalar batch_weight(std::uint8_t (&seed_and_index)[36], std::uint32_t index) {
 #if defined(SECP256K1_BCH_SCHNORR_HAS_MSM)
 // -- Pippenger-short engine -----------------------------------------------------
 // (full_k, full_P) GLV-split, (short_k, short_P) unsplit, one bucket MSM; the G
-// term on the fixed-base generator path.
+// term on the fixed-base generator path. The buckets are summed in affine
+// coordinates with one batched inversion per pairing round
+// (PippengerBuckets::kAffine, see pippenger.hpp). Parsed keys and residue
+// lifts are affine, and so are their negations and endomorphisms, so on the
+// wire-entry path the affine mode applies on every window this route reaches
+// (m = 3n > 3 * kBchBatchStraussMax puts every window at c >= 7). A point entry
+// whose caller-supplied key is not affine takes the Jacobian buckets instead,
+// inside pippenger_core. It was measured faster than the Jacobian buckets on
+// this route; the sum is the same.
 Point pippenger_sum(const Scalar& g_coeff,
                     const Scalar* full_k, const Point* full_P, std::size_t n_full,
                     const Scalar* short_k, const Point* short_P, std::size_t n_short) {
-    Point const rest = pippenger_msm_glv_short(full_k, full_P, n_full, short_k, short_P, n_short);
+    Point const rest = pippenger_msm_glv_short(full_k, full_P, n_full, short_k, short_P, n_short,
+                                               PippengerBuckets::kAffine);
     if (g_coeff.is_zero()) return rest;
     // All public data; VT generator multiplication is correct here.
     return Point::generator().scalar_mul(g_coeff).add(rest);

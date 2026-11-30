@@ -34,6 +34,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ECDSA and BIP-340 lane verify are unchanged apart from the shared inlining.
   Guarded by `test_lanes_verify_differential` (off-curve keys, flipped
   prefixes and mixed key groups in the lanes, every tail size).
+- **CPU: BCH 2019 Schnorr algebraic batch sums its Pippenger buckets in affine
+  coordinates (#466).** Each pairing round collects the pending additions of
+  every bucket, inverts all their denominators with one batched inversion and
+  applies affine additions; a doubling (same point twice) and a cancellation
+  (P and -P) are detected before the inversion and handled exactly, and a round
+  with too few pairs finishes on Jacobian additions. `PippengerBuckets::kAffine`
+  is used by `bch_schnorr_batch_verify` only; other `pippenger_core` callers keep
+  the Jacobian buckets. Verdicts and sums are unchanged. Guarded by
+  `exploit_bch_schnorr_batch_forgery` (affine-vs-Jacobian differential,
+  repeated / cancelling / empty buckets) and `regression_pippenger_window_bands`.
 
 ## [4.7.0] - 2026-11-03
 

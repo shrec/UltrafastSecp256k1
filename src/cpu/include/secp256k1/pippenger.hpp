@@ -88,6 +88,52 @@ fast::Point pippenger_msm_glv_short(const fast::Scalar* full_scalars,
                                     const fast::Point* short_points,
                                     std::size_t n_short);
 
+// -- Bucket accumulation mode -------------------------------------------------
+// How the bucket phase of the Pippenger engine sums the points of one bucket.
+//
+//   kJacobian  every point is added into a Jacobian bucket (mixed additions).
+//   kAffine    the buckets stay affine: each round pairs the pending points of
+//              every bucket, inverts all the pairs' denominators with ONE
+//              batched (Montgomery-trick) inversion and applies affine
+//              additions. Exceptional pairs are handled exactly: the same point
+//              twice is a doubling, P and -P cancel to the point at infinity. A
+//              zero batch product (unreachable for curve points) drops the
+//              whole MSM back to kJacobian.
+//
+// Both modes return the same group element for every input; only the speed
+// differs. kAffine is used only for the signed-digit windows (c >= 7) with
+// all-affine input points; any other call runs kJacobian whatever is asked.
+// The 52-bit field build is required for kAffine; without it every call runs
+// kJacobian. Variable-time: public data only.
+enum class PippengerBuckets : int {
+    kJacobian = 0,
+    kAffine = 1,
+};
+
+// pippenger_msm_glv_short with an explicit bucket mode. The six-argument form
+// above is kJacobian; callers opt in to kAffine where it measured faster.
+fast::Point pippenger_msm_glv_short(const fast::Scalar* full_scalars,
+                                    const fast::Point* full_points,
+                                    std::size_t n_full,
+                                    const fast::Scalar* short_scalars,
+                                    const fast::Point* short_points,
+                                    std::size_t n_short,
+                                    PippengerBuckets buckets);
+
+namespace detail {
+// Test view of the bucket engine itself: sum scalars[i] * points[i] with the
+// window width `c` and the scalar bit bound `scalar_bits` forced (every scalar
+// must be below 2^scalar_bits), in the given bucket mode. Lets the audit drive
+// every window band and compare the two modes on identical input. Not for
+// production use.
+fast::Point pippenger_core_for_test(const fast::Scalar* scalars,
+                                    const fast::Point* points,
+                                    std::size_t n,
+                                    unsigned c,
+                                    unsigned scalar_bits,
+                                    PippengerBuckets buckets);
+} // namespace detail
+
 fast::Point msm(const fast::Scalar* scalars,
                 const fast::Point* points,
                 std::size_t n);
