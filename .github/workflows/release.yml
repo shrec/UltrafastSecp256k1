@@ -257,7 +257,7 @@ jobs:
             ext: tar.gz
             generator: Ninja
 
-          - os: macos-14
+          - os: macos-15
             name: macos-arm64
             cc: clang
             cxx: clang++
@@ -757,7 +757,7 @@ jobs:
   # ==========================================================================
   build-ios:
     needs: [release-caas-gate, sync-docs]
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@fa2e9d605c4eeb9fcad4c99c224cee0c6c7f3594 # v2.16.0

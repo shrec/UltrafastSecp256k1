@@ -32,7 +32,7 @@ jobs:
         include:
           - os: ubuntu-24.04
             lib_name: libultrafast_secp256k1.so
-          - os: macos-14
+          - os: macos-15
             lib_name: libultrafast_secp256k1.dylib
           - os: windows-latest
             lib_name: ultrafast_secp256k1.dll
@@ -297,7 +297,7 @@ jobs:
   # -- Swift (build check) ------------------------------------------------
   swift:
     name: "Swift (build check)"
-    runs-on: macos-14
+    runs-on: macos-15
     needs: build-capi
     steps:
       - name: Harden the runner (Audit all outbound calls)

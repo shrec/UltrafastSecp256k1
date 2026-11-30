@@ -172,7 +172,7 @@ jobs:
     name: "macOS / apple-clang"
     # Advisory: Apple Silicon ARM64 portable arithmetic path hits the same
     # scalar-mul KAT divergence as Linux ARM64 / WASM / sanitizers.
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - name: Harden runner
