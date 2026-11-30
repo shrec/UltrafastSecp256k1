@@ -207,300 +207,353 @@ inline void ct_batch_field_inv_metal(thread FieldElement* vals,
 }
 
 // ---------------------------------------------------------------------------
-// Precomputed G tables in 8x32 LE format
-// Each entry: 8 limbs for X (LE) + 8 limbs for Y (LE)
+// CT signed-digit scalar multiplication
 // ---------------------------------------------------------------------------
-constant uint CT_G_TABLE_A_METAL[15][16] = {
+// DPA hardening, CPU-parity signed-digit recoding. Line-for-line mirror of
+// ct_scalar_mul_point / ct_generator_mul_impl in
+// src/opencl/kernels/secp256k1_ct_point.cl, in 8x32-bit limbs.
+// ct_signed_digit_recode (secp256k1_ct_scalar.h) maps k to v1, v2 whose 5-bit
+// groups are odd, nonzero digits. Each table holds the 16 odd multiples
+// 1Q, 3Q, ..., 31Q (Q = P or lambda*P); a negative digit is a CT conditional
+// negation of y. No table entry is the identity and the accumulator is seeded
+// from the first lookup. ct_point_add_mixed covers P + Q, P + P and P + (-P)
+// in one trace. Per call: 125 doublings + 51 mixed additions + 52 lookups.
+
+// Odd multiples of G in 8x32 LE: (2i+1)G for i = 0..15,
+// each entry 8 limbs X + 8 limbs Y. Same values as CT_SD_G_ODD (CUDA/OpenCL).
+constant uint CT_SD_G_ODD_METAL[16][16] = {
     // 1G
     { 0x16F81798u, 0x59F2815Bu, 0x2DCE28D9u, 0x029BFCDBu,
       0xCE870B07u, 0x55A06295u, 0xF9DCBBACu, 0x79BE667Eu,
       0xFB10D4B8u, 0x9C47D08Fu, 0xA6855419u, 0xFD17B448u,
       0x0E1108A8u, 0x5DA4FBFCu, 0x26A3C465u, 0x483ADA77u },
-    // 2G
-    { 0x5C709EE5u, 0xABAC09B9u, 0x8CEF3CA7u, 0x5C778E4Bu,
-      0x95C07CD8u, 0x3045406Eu, 0x41ED7D6Du, 0xC6047F94u,
-      0x50CFE52Au, 0x236431A9u, 0x3266D0E1u, 0xF7F63265u,
-      0x466CEAEEu, 0xA3C58419u, 0xA63DC339u, 0x1AE168FEu },
     // 3G
     { 0xBCE036F9u, 0x8601F113u, 0x836F99B0u, 0xB531C845u,
       0xF89D5229u, 0x49344F85u, 0x9258C310u, 0xF9308A01u,
       0x84B8E672u, 0x6CB9FD75u, 0x34C2231Bu, 0x6500A999u,
       0x2A37F356u, 0x0FE337E6u, 0x632DE814u, 0x388F7B0Fu },
-    // 4G
-    { 0xE8C4CD13u, 0x74FA94ABu, 0x0EE07584u, 0xCC6C1390u,
-      0x930B1404u, 0x581E4904u, 0xC10D80F3u, 0xE493DBF1u,
-      0x47739922u, 0xCFE97BDCu, 0xBFBDFE40u, 0xD967AE33u,
-      0x8EA51448u, 0x5642E209u, 0xA0D455B7u, 0x51ED993Eu },
     // 5G
     { 0xB240EFE4u, 0xCBA8D569u, 0xDC619AB7u, 0xE88B84BDu,
       0x0A5C5128u, 0x55B4A725u, 0x1A072093u, 0x2F8BDE4Du,
       0xA6AC62D6u, 0xDCA87D3Au, 0xAB0D6840u, 0xF788271Bu,
       0xA6C9C426u, 0xD4DBA9DDu, 0x36E5E3D6u, 0xD8AC2226u },
-    // 6G
-    { 0x60297556u, 0x2F057A14u, 0x8568A18Bu, 0x82F6472Fu,
-      0x355235D3u, 0x20453A14u, 0x755EEEA4u, 0xFFF97BD5u,
-      0xB075F297u, 0x3C870C36u, 0x518FE4A0u, 0xDE80F0F6u,
-      0x7F45C560u, 0xF3BE9601u, 0xACFBB620u, 0xAE12777Au },
     // 7G
     { 0xCAC4F9BCu, 0xE92BDDEDu, 0x0330E39Cu, 0x3D419B7Eu,
       0xF2EA7A0Eu, 0xA398F365u, 0x6E5DB4EAu, 0x5CBDF064u,
       0x087264DAu, 0xA5082628u, 0x13FDE7B5u, 0xA813D0B8u,
       0x861A54DBu, 0xA3178D6Du, 0xBA255960u, 0x6AEBCA40u },
-    // 8G
-    { 0xE10A2A01u, 0x67784EF3u, 0xE5AF888Au, 0x0A1BDD05u,
-      0xB70F3C2Fu, 0xAFF3843Fu, 0x5CCA351Du, 0x2F01E5E1u,
-      0x6CBDE904u, 0xB5DA2CB7u, 0xBA5B7617u, 0xC2E213D6u,
-      0x132D13B4u, 0x293D082Au, 0x41539949u, 0x5C4DA8A7u },
     // 9G
     { 0xFC27CCBEu, 0xC35F110Du, 0x4C57E714u, 0xE0979697u,
       0x9F559ABDu, 0x09AD178Au, 0xF0C7F653u, 0xACD484E2u,
       0xC64F9C37u, 0x05CC262Au, 0x375F8E0Fu, 0xADD888A4u,
       0x763B61E9u, 0x64380971u, 0xB0A7D9FDu, 0xCC338921u },
-    // 10G
-    { 0x47E247C7u, 0x52A68E2Au, 0x1943C2B7u, 0x3442D49Bu,
-      0x1AE6AE5Du, 0x35477C7Bu, 0x47F3C862u, 0xA0434D9Eu,
-      0x037368D7u, 0x3CBEE53Bu, 0xD877A159u, 0x6F794C2Eu,
-      0x93A24C69u, 0xA3B6C7E6u, 0x5419BC27u, 0x893ABA42u },
     // 11G
     { 0x5DA008CBu, 0xBBEC1789u, 0xE5C17891u, 0x5649980Bu,
       0x70C65AACu, 0x5EF4246Bu, 0x58A9411Eu, 0x774AE7F8u,
       0xC953C61Bu, 0x301D74C9u, 0xDFF9D6A8u, 0x372DB1E2u,
       0xD7B7B365u, 0x0243DD56u, 0xEB6B5E19u, 0xD984A032u },
-    // 12G
-    { 0x70AFE85Au, 0xC5B0F470u, 0x9620095Bu, 0x687CF441u,
-      0x4D734633u, 0x15C38F00u, 0x48E7561Bu, 0xD01115D5u,
-      0xF4062327u, 0x6B051B13u, 0xD9A86D52u, 0x79238C5Du,
-      0xE17BD815u, 0xA8B64537u, 0xC815E0D7u, 0xA9F34FFDu },
     // 13G
     { 0x19405AA8u, 0xDEEDDF8Fu, 0x610E58CDu, 0xB075FBC6u,
       0xC3748651u, 0xC7D1D205u, 0xD975288Bu, 0xF28773C2u,
       0xDB03ED81u, 0x29B5CB52u, 0x521FA91Fu, 0x3A1A06DAu,
       0x65CDAF47u, 0x758212EBu, 0x8D880A89u, 0x0AB0902Eu },
-    // 14G
-    { 0x60E823E4u, 0xE49B241Au, 0x678949E6u, 0x26AA7B63u,
-      0x07D38E32u, 0xFD64E67Fu, 0x895E719Cu, 0x499FDF9Eu,
-      0x03A13F5Bu, 0xC65F40D4u, 0xA3F95BCu, 0x464279C2u,
-      0xA7B3D464u, 0x90F044E4u, 0xB54E8551u, 0xCAC2F6C4u },
     // 15G
     { 0xE27E080Eu, 0x44ADBCF8u, 0x3C85F79Eu, 0x31E5946Fu,
       0x095FF411u, 0x5A465AE3u, 0x7D43EA96u, 0xD7924D4Fu,
       0xF6A26B58u, 0xC504DC9Fu, 0xD896D3A5u, 0xEA40AF2Bu,
       0x28CC6DEFu, 0x83842EC2u, 0xA86C72A6u, 0x581E2872u },
+    // 17G
+    { 0x4A2D4A34u, 0x66E4FAA0u, 0x79B97687u, 0xEB9898AEu,
+      0x07EACF21u, 0xA420FEE8u, 0xDB677750u, 0xDEFDEA4Cu,
+      0x9E56EB77u, 0xCFB199F6u, 0x4A95C0F6u, 0xCED1F4A0u,
+      0xD2A93DAEu, 0xE997B0EAu, 0x94635168u, 0x4211AB06u },
+    // 19G
+    { 0x38385B6Cu, 0x74756561u, 0xD7E86D27u, 0xF06ACFEBu,
+      0x444F4979u, 0x93EF5CFFu, 0x97A443D2u, 0x2B4EA0A7u,
+      0xE5C09B7Au, 0xB570C854u, 0x50269763u, 0x1A01F60Cu,
+      0x5A1C8613u, 0xB343083Bu, 0x37945D93u, 0x85E89BC0u },
+    // 21G
+    { 0x25BE59D5u, 0x81340AEFu, 0x71F81071u, 0x1D9AD402u,
+      0x2CE33330u, 0x4F93FA33u, 0x4CDD1256u, 0x352BBF4Au,
+      0xCF81998Cu, 0x67BD3D8Bu, 0x71B1039Cu, 0x4A1B3B2Eu,
+      0x9DDA3E1Fu, 0xD59C1825u, 0x5348F534u, 0x321EB407u },
+    // 23G
+    { 0x4ECACC3Fu, 0xDC9CDADDu, 0xEFF5FF29u, 0xE42AB8DFu,
+      0x59879124u, 0x02300105u, 0x6B38D11Bu, 0x2FA2104Du,
+      0x532B7D67u, 0x423BA76Bu, 0xFC882648u, 0x181D70ECu,
+      0x5BD5DD80u, 0xB6456933u, 0x295DD865u, 0x02DE1068u },
+    // 25G
+    { 0xF5453714u, 0x69CA0CD7u, 0xE09572E2u, 0x263C3D84u,
+      0x66EDDA83u, 0xAB21A9B0u, 0x09B4D68Du, 0x9248279Bu,
+      0x97CB3402u, 0xE54A32CEu, 0x887912FFu, 0x3FC0DE2Au,
+      0xDEA2B1FFu, 0x5D1AA71Bu, 0xF234AADEu, 0x73016F7Bu },
+    // 27G
+    { 0x3DEE8729u, 0x7E996D44u, 0x4BF615C0u, 0x2F570E14u,
+      0xB0BEB752u, 0x8E70132Fu, 0xE3A8BF27u, 0xDAED4F2Bu,
+      0x90BE1C55u, 0xAB40E522u, 0xF3AFA726u, 0x3F83C230u,
+      0x7EF8D700u, 0xD4A1ACA8u, 0x7D6C98E8u, 0xA69DCE4Au },
+    // 29G
+    { 0x7D22E7DBu, 0xE6A3B5E8u, 0xFDF281B0u, 0x11ECD9E9u,
+      0xCBB19F90u, 0x8ACF28D7u, 0x065D812Eu, 0xC44D12C7u,
+      0x0E0E6482u, 0xA039063Fu, 0x1EDF61C5u, 0x0E106E86u,
+      0xC982FDACu, 0x76C45926u, 0xCE326CDCu, 0x2119A460u },
+    // 31G
+    { 0xD269E6B4u, 0xB61C65CBu, 0x36C28063u, 0x152B6953u,
+      0xDED60853u, 0xC89A20CFu, 0xDC698504u, 0x6A245BF6u,
+      0x100D8A82u, 0xFD5E6348u, 0xD0423B6Eu, 0x8B33BA48u,
+      0xF16A24ADu, 0x8B3F5126u, 0xC2BD4A70u, 0xE022CF42u },
 };
 
-constant uint CT_G_TABLE_B_METAL[15][16] = {
-    // phi(1G)
+// lambda * (2i+1)G = (beta * x, y) for i = 0..15, same layout.
+constant uint CT_SD_LAMBDA_G_ODD_METAL[16][16] = {
+    // lambda*1G
     { 0x00B88FCBu, 0xA7BBA044u, 0x7F15E98Du, 0x87284406u,
       0x96902325u, 0xAB0102B6u, 0x9DA01887u, 0xBCACE2E9u,
       0xFB10D4B8u, 0x9C47D08Fu, 0xA6855419u, 0xFD17B448u,
       0x0E1108A8u, 0x5DA4FBFCu, 0x26A3C465u, 0x483ADA77u },
-    // phi(2G)
-    { 0xD89250E1u, 0x3E995B6Eu, 0xE43837EFu, 0xD2FAD8CCu,
-      0x59F87B33u, 0x4135EE7Du, 0xB34CE6DFu, 0xC360A6D0u,
-      0x50CFE52Au, 0x236431A9u, 0x3266D0E1u, 0xF7F63265u,
-      0x466CEAEEu, 0xA3C58419u, 0xA63DC339u, 0x1AE168FEu },
-    // phi(3G)
+    // lambda*3G
     { 0x77206B2Fu, 0xF7F0728Cu, 0xC6DC8E1Cu, 0x8AF1E022u,
       0x2A28FA2Fu, 0x8DCD8DCFu, 0x731F9B4Bu, 0xDF6EDF03u,
       0x84B8E672u, 0x6CB9FD75u, 0x34C2231Bu, 0x6500A999u,
       0x2A37F356u, 0x0FE337E6u, 0x632DE814u, 0x388F7B0Fu },
-    // phi(4G)
-    { 0x3B306100u, 0x5BDE5B33u, 0xAB487127u, 0x714C30B5u,
-      0xB90E324Bu, 0x5C45FAF8u, 0x0D382907u, 0x1B77921Fu,
-      0x47739922u, 0xCFE97BDCu, 0xBFBDFE40u, 0xD967AE33u,
-      0x8EA51448u, 0x5642E209u, 0xA0D455B7u, 0x51ED993Eu },
-    // phi(5G)
+    // lambda*5G
     { 0x95A83668u, 0x138C6946u, 0xE0D097CCu, 0xA045693Eu,
       0xCCB94671u, 0xF79F54FBu, 0xACDA49DFu, 0x337B52E3u,
       0xA6AC62D6u, 0xDCA87D3Au, 0xAB0D6840u, 0xF788271Bu,
       0xA6C9C426u, 0xD4DBA9DDu, 0x36E5E3D6u, 0xD8AC2226u },
-    // phi(6G)
-    { 0x78F38045u, 0x47AAF280u, 0x56A15A68u, 0x86649D3Eu,
-      0xE3E8BED7u, 0x5E3AA731u, 0xAA535FC6u, 0xE63BCDD9u,
-      0xB075F297u, 0x3C870C36u, 0x518FE4A0u, 0xDE80F0F6u,
-      0x7F45C560u, 0xF3BE9601u, 0xACFBB620u, 0xAE12777Au },
-    // phi(7G)
+    // lambda*7G
     { 0x4E53BC94u, 0x3BC4686Eu, 0x0FAF7AAAu, 0x0D3B20E2u,
       0xC095C06Eu, 0xA4FEC4D1u, 0x4BEA0B77u, 0x13F26E75u,
       0x087264DAu, 0xA5082628u, 0x13FDE7B5u, 0xA813D0B8u,
       0x861A54DBu, 0xA3178D6Du, 0xBA255960u, 0x6AEBCA40u },
-    // phi(8G)
-    { 0x2446CC73u, 0x03E94774u, 0x24257657u, 0xB4FF7715u,
-      0x29E24892u, 0xAA77840Fu, 0x42D401A7u, 0x47AB6503u,
-      0x6CBDE904u, 0xB5DA2CB7u, 0xBA5B7617u, 0xC2E213D6u,
-      0x132D13B4u, 0x293D082Au, 0x41539949u, 0x5C4DA8A7u },
-    // phi(9G)
+    // lambda*9G
     { 0x65953A52u, 0x20CD912Eu, 0xEF6D44E1u, 0xB565CDF5u,
       0xEC58AB20u, 0x7B6558AFu, 0x7E44E819u, 0x87B40403u,
       0xC64F9C37u, 0x05CC262Au, 0x375F8E0Fu, 0xADD888A4u,
       0x763B61E9u, 0x64380971u, 0xB0A7D9FDu, 0xCC338921u },
-    // phi(10G)
-    { 0x741AFE29u, 0xBDB3E957u, 0x083762E4u, 0xC1938D8Eu,
-      0x46813990u, 0xA136EBB2u, 0xF7A397B1u, 0x26CE269Bu,
-      0x037368D7u, 0x3CBEE53Bu, 0xD877A159u, 0x6F794C2Eu,
-      0x93A24C69u, 0xA3B6C7E6u, 0x5419BC27u, 0x893ABA42u },
-    // phi(11G)
+    // lambda*11G
     { 0xBB209CE7u, 0xC5FF4334u, 0x0B5FF620u, 0x79859BB7u,
       0xBEBF1A26u, 0x8D897C41u, 0x171DAC1Du, 0x51F4D3D1u,
       0xC953C61Bu, 0x301D74C9u, 0xDFF9D6A8u, 0x372DB1E2u,
       0xD7B7B365u, 0x0243DD56u, 0xEB6B5E19u, 0xD984A032u },
-    // phi(12G)
-    { 0x042295E5u, 0x4A3EB52Cu, 0xC9535355u, 0xF9482837u,
-      0x2EAC82ADu, 0xAC154842u, 0x953AAC41u, 0x88591BFDu,
-      0xF4062327u, 0x6B051B13u, 0xD9A86D52u, 0x79238C5Du,
-      0xE17BD815u, 0xA8B64537u, 0xC815E0D7u, 0xA9F34FFDu },
-    // phi(13G)
+    // lambda*13G
     { 0x475FB678u, 0x60AAEE6Au, 0x4A3D0562u, 0x32907ED7u,
       0x78FC783Bu, 0x07046C45u, 0x4BB890A2u, 0xF14D5837u,
       0xDB03ED81u, 0x29B5CB52u, 0x521FA91Fu, 0x3A1A06DAu,
       0x65CDAF47u, 0x758212EBu, 0x8D880A89u, 0x0AB0902Eu },
-    // phi(14G)
-    { 0x20A0B458u, 0x0E6AB7EEu, 0x27C529F6u, 0x580656A6u,
-      0x87C37384u, 0x1548F0DCu, 0x7810048Au, 0x7B125217u,
-      0x03A13F5Bu, 0xC65F40D4u, 0xA3F95BCu, 0x464279C2u,
-      0xA7B3D464u, 0x90F044E4u, 0xB54E8551u, 0xCAC2F6C4u },
-    // phi(15G)
+    // lambda*15G
     { 0x71B1B3B4u, 0x3AC0A40Cu, 0xC1C0A639u, 0x05CC3BC9u,
       0x512B6948u, 0x0E1B4825u, 0xF5F9454Au, 0x805F1105u,
       0xF6A26B58u, 0xC504DC9Fu, 0xD896D3A5u, 0xEA40AF2Bu,
       0x28CC6DEFu, 0x83842EC2u, 0xA86C72A6u, 0x581E2872u },
+    // lambda*17G
+    { 0xF6433CC9u, 0xC640B26Au, 0xA6754102u, 0x5CD58547u,
+      0xC8986867u, 0xDD08754Cu, 0xA1F110E2u, 0xC2E95843u,
+      0x9E56EB77u, 0xCFB199F6u, 0x4A95C0F6u, 0xCED1F4A0u,
+      0xD2A93DAEu, 0xE997B0EAu, 0x94635168u, 0x4211AB06u },
+    // lambda*19G
+    { 0x2ED76769u, 0x5D2EB914u, 0xD78EEB1Cu, 0x57BAFB25u,
+      0xBFC45CC5u, 0x3272082Du, 0x5A6BB0F6u, 0x54F51A8Fu,
+      0xE5C09B7Au, 0xB570C854u, 0x50269763u, 0x1A01F60Cu,
+      0x5A1C8613u, 0xB343083Bu, 0x37945D93u, 0x85E89BC0u },
+    // lambda*21G
+    { 0x69CBBC35u, 0x2FDEAAB0u, 0x809F2969u, 0x592BC884u,
+      0x0A204325u, 0xA63D667Au, 0x9B7E452Eu, 0x680EB70Fu,
+      0xCF81998Cu, 0x67BD3D8Bu, 0x71B1039Cu, 0x4A1B3B2Eu,
+      0x9DDA3E1Fu, 0xD59C1825u, 0x5348F534u, 0x321EB407u },
+    // lambda*23G
+    { 0x788930FCu, 0xB6704DCEu, 0x34A09B26u, 0x47C5360Fu,
+      0x3AED4DA4u, 0xCFE162A0u, 0x1659BC6Eu, 0xBAE0440Bu,
+      0x532B7D67u, 0x423BA76Bu, 0xFC882648u, 0x181D70ECu,
+      0x5BD5DD80u, 0xB6456933u, 0x295DD865u, 0x02DE1068u },
+    // lambda*25G
+    { 0xEF3195BEu, 0x8D758E87u, 0x8400AA85u, 0xE15B71F6u,
+      0x301D395Fu, 0x1F7497E0u, 0x5468C831u, 0xF7554ECEu,
+      0x97CB3402u, 0xE54A32CEu, 0x887912FFu, 0x3FC0DE2Au,
+      0xDEA2B1FFu, 0x5D1AA71Bu, 0xF234AADEu, 0x73016F7Bu },
+    // lambda*27G
+    { 0xF61B7229u, 0x837A2DFEu, 0x1318A794u, 0x546322C6u,
+      0x1AC76911u, 0x1D6D435Fu, 0xE497BE98u, 0x8CA980CFu,
+      0x90BE1C55u, 0xAB40E522u, 0xF3AFA726u, 0x3F83C230u,
+      0x7EF8D700u, 0xD4A1ACA8u, 0x7D6C98E8u, 0xA69DCE4Au },
+    // lambda*29G
+    { 0xD53BA020u, 0xC5C56571u, 0x119BD70Cu, 0x1B9C0525u,
+      0x0658F9EBu, 0x188C807Eu, 0x73B31775u, 0xE48590B3u,
+      0x0E0E6482u, 0xA039063Fu, 0x1EDF61C5u, 0x0E106E86u,
+      0xC982FDACu, 0x76C45926u, 0xCE326CDCu, 0x2119A460u },
+    // lambda*31G
+    { 0xAFAC1B9Bu, 0x8F8022A6u, 0x5945EB46u, 0x20BA5001u,
+      0x83B19A3Au, 0xE84D2751u, 0xDAE527C2u, 0xE6034C74u,
+      0x100D8A82u, 0xFD5E6348u, 0xD0423B6Eu, 0x8B33BA48u,
+      0xF16A24ADu, 0x8B3F5126u, 0xC2BD4A70u, 0xE022CF42u },
 };
 
-// ---------------------------------------------------------------------------
-// CT scalar multiplication: k*P (GLV + 4-bit windowed)
-// ---------------------------------------------------------------------------
-inline CTJacobianPoint ct_scalar_mul_point(thread const CTJacobianPoint &p,
-                                           thread const Scalar256 &k) {
-    CTGLVDecompositionMetal glv = ct_glv_decompose(k);
+// Odd-multiple lookup from a thread table: scans all 16 entries, then
+// CT-negates y for a negative digit. The result is never the identity.
+inline CTAffinePoint ct_sd_table_lookup(thread const CTAffinePoint* table, uint group_bits) {
+    uint index, neg;
+    ct_sd_digit(group_bits, index, neg);
+    CTAffinePoint out = table[0];
+    for (int m = 1; m < CT_SD_TABLE_SIZE; ++m)
+        ct_aff_cmov(out, table[m], ct_eq_mask((uint)m, index));
+    out.infinity = 0;
+    ct_point_cneg_y(out, neg);
+    return out;
+}
 
-    constexpr int TABLE_SIZE = 16;
-    CTAffinePoint table_a[TABLE_SIZE];
-    CTAffinePoint table_b[TABLE_SIZE];
-
-    // Identity at 0
-    table_a[0].x = field_zero();
-    table_a[0].y = field_zero();
-    table_a[0].infinity = 0xFFFFFFFFu;
-
-    // Convert P to affine for table[1]
-    FieldElement z_inv0 = ct_field_inv(p.z);
-    FieldElement z_inv2_0 = field_sqr(z_inv0);
-    FieldElement z_inv3_0 = field_mul(z_inv0, z_inv2_0);
-    table_a[1].x = field_mul(p.x, z_inv2_0);
-    table_a[1].y = field_mul(p.y, z_inv3_0);
-    table_a[1].infinity = p.infinity;
-
-    // Build 2P..15P via sequential CT adds
-    CTJacobianPoint jac_pts[15];
-    jac_pts[0].x = p.x; jac_pts[0].y = p.y;
-    jac_pts[0].z = p.z; jac_pts[0].infinity = p.infinity;
-    for (int i = 1; i < 15; ++i)
-        jac_pts[i] = ct_point_add_mixed(jac_pts[i - 1], table_a[1]);
-
-    // Batch invert Z -> affine
-    FieldElement z_vals[15], z_inv_vals[15];
-    for (int i = 0; i < 15; ++i) z_vals[i] = jac_pts[i].z;
-    ct_batch_field_inv_metal(z_vals, z_inv_vals, 15);
-    for (int i = 0; i < 15; ++i) {
-        FieldElement zi2 = field_sqr(z_inv_vals[i]);
-        FieldElement zi3 = field_mul(z_inv_vals[i], zi2);
-        table_a[i + 1].x = field_mul(jac_pts[i].x, zi2);
-        table_a[i + 1].y = field_mul(jac_pts[i].y, zi3);
-        table_a[i + 1].infinity = jac_pts[i].infinity;
+// Same lookup straight from a constant odd-multiple table, passed flattened
+// (16 entries x 16 limbs).
+inline CTAffinePoint ct_sd_const_table_lookup(constant const uint *table, uint group_bits) {
+    uint index, neg;
+    ct_sd_digit(group_bits, index, neg);
+    CTAffinePoint out;
+    for (int j = 0; j < 8; ++j) {
+        out.x.limbs[j] = table[j];
+        out.y.limbs[j] = table[j + 8];
     }
-
-    // Endomorphism table: phi(P) = (beta*x, y)
-    // Uses canonical BETA_LIMBS from secp256k1_point.h (secp256k1 GLV β)
-    FieldElement beta;
-    for (int i = 0; i < 8; ++i) beta.limbs[i] = BETA_LIMBS[i];
-    table_b[0] = table_a[0];
-    for (int i = 1; i < TABLE_SIZE; ++i) {
-        table_b[i].x = field_mul(table_a[i].x, beta);
-        table_b[i].y = table_a[i].y;
-        table_b[i].infinity = table_a[i].infinity;
+    for (int m = 1; m < CT_SD_TABLE_SIZE; ++m) {
+        uint const mask = ct_eq_mask((uint)m, index);
+        for (int j = 0; j < 8; ++j) {
+            out.x.limbs[j] = (out.x.limbs[j] & ~mask) | (table[m * 16 + j] & mask);
+            out.y.limbs[j] = (out.y.limbs[j] & ~mask) | (table[m * 16 + j + 8] & mask);
+        }
     }
+    out.infinity = 0;
+    ct_point_cneg_y(out, neg);
+    return out;
+}
 
-    // Conditionally negate
-    for (int i = 1; i < TABLE_SIZE; ++i) {
-        ct_point_cneg_y(table_a[i], glv.k1_neg);
-        ct_point_cneg_y(table_b[i], glv.k2_neg);
+// A result equal to the point at infinity (k = 0, or P = infinity) gets the
+// encoding these multipliers always returned: x = y = 0, z = 1, infinity set.
+// Mask-based, no branch.
+inline void ct_point_clear_if_infinity(thread CTJacobianPoint &r) {
+    uint const keep = ~r.infinity;
+    FieldElement one = field_one();
+    for (int i = 0; i < 8; ++i) {
+        r.x.limbs[i] &= keep;
+        r.y.limbs[i] &= keep;
+        r.z.limbs[i] = (r.z.limbs[i] & keep) | (one.limbs[i] & ~keep);
     }
+}
 
-    // Windowed loop
-    CTJacobianPoint result = ct_point_infinity();
-    for (int w = 32; w >= 0; --w) {
-        result = ct_point_dbl(result);
-        result = ct_point_dbl(result);
-        result = ct_point_dbl(result);
-        result = ct_point_dbl(result);
-
-        int bit_pos = w * 4;
-        int limb_idx = bit_pos >> 5;
-        int bit_off = bit_pos & 31;
-        int d1 = (int)((glv.k1.limbs[limb_idx] >> bit_off) & 0xFu);
-        int d2 = (int)((glv.k2.limbs[limb_idx] >> bit_off) & 0xFu);
-
-        CTAffinePoint entry1 = ct_affine_table_lookup(table_a, TABLE_SIZE, d1);
-        result = ct_point_add_mixed(result, entry1);
-
-        CTAffinePoint entry2 = ct_affine_table_lookup(table_b, TABLE_SIZE, d2);
-        result = ct_point_add_mixed(result, entry2);
-    }
-    return result;
+// Accumulator seed: the first lookup as a Jacobian point with Z = 1.
+inline CTJacobianPoint ct_sd_seed(thread const CTAffinePoint &t) {
+    CTJacobianPoint acc;
+    acc.x = t.x;
+    acc.y = t.y;
+    acc.z = field_one();
+    acc.infinity = 0;
+    return acc;
 }
 
 // ---------------------------------------------------------------------------
-// CT generator multiplication: k*G (fixed-base, precomputed)
+// CT scalar multiplication: k*P (variable base)
 // ---------------------------------------------------------------------------
+// The odd-multiple table of P is built at runtime. P = infinity is fail-closed
+// as before: the table is built from G in its place (so it never holds the
+// identity) and the result is forced to infinity.
+inline CTJacobianPoint ct_scalar_mul_point(thread const CTJacobianPoint &p_in,
+                                           thread const Scalar256 &k) {
+    CTJacobianPoint p = p_in;
+    uint const p_inf = p.infinity;
+    CTJacobianPoint gen;
+    for (int j = 0; j < 8; ++j) {
+        gen.x.limbs[j] = CT_SD_G_ODD_METAL[0][j];
+        gen.y.limbs[j] = CT_SD_G_ODD_METAL[0][j + 8];
+    }
+    gen.z = field_one();
+    gen.infinity = 0;
+    ct_point_cmov(p, gen, p_inf);
+
+    CTSignedDigitsMetal sd = ct_signed_digit_recode(k);
+
+    // 2P in affine (one inversion), then (2i+1)P = (2i-1)P + 2P by CT mixed adds
+    CTJacobianPoint p2j = ct_point_dbl(p);
+    FieldElement zi = ct_field_inv(p2j.z);
+    FieldElement zi2 = field_sqr(zi);
+    FieldElement zi3 = field_mul(zi, zi2);
+    CTAffinePoint p2;
+    p2.x = field_mul(p2j.x, zi2);
+    p2.y = field_mul(p2j.y, zi3);
+    p2.infinity = 0;
+
+    CTJacobianPoint jac_pts[CT_SD_TABLE_SIZE];
+    jac_pts[0] = p;
+    for (int i = 1; i < CT_SD_TABLE_SIZE; ++i)
+        jac_pts[i] = ct_point_add_mixed(jac_pts[i - 1], p2);
+
+    // Batch invert the 16 Z values, then affine odd multiples of P and of
+    // lambda*P = (beta*x, y). Uses canonical BETA_LIMBS from secp256k1_point.h.
+    FieldElement z_vals[CT_SD_TABLE_SIZE], z_inv_vals[CT_SD_TABLE_SIZE];
+    for (int i = 0; i < CT_SD_TABLE_SIZE; ++i) z_vals[i] = jac_pts[i].z;
+    ct_batch_field_inv_metal(z_vals, z_inv_vals, CT_SD_TABLE_SIZE);
+    FieldElement beta;
+    for (int i = 0; i < 8; ++i) beta.limbs[i] = BETA_LIMBS[i];
+    CTAffinePoint table_a[CT_SD_TABLE_SIZE];
+    CTAffinePoint table_b[CT_SD_TABLE_SIZE];
+    for (int i = 0; i < CT_SD_TABLE_SIZE; ++i) {
+        FieldElement w2 = field_sqr(z_inv_vals[i]);
+        FieldElement w3 = field_mul(z_inv_vals[i], w2);
+        table_a[i].x = field_mul(jac_pts[i].x, w2);
+        table_a[i].y = field_mul(jac_pts[i].y, w3);
+        table_a[i].infinity = 0;
+        table_b[i].x = field_mul(table_a[i].x, beta);
+        table_b[i].y = table_a[i].y;
+        table_b[i].infinity = 0;
+    }
+
+    // Seed from the top group, then 25 x (5 doublings + 2 adds).
+    int const top = (CT_SD_GROUPS - 1) * CT_SD_GROUP_SIZE;
+    CTAffinePoint t = ct_sd_table_lookup(table_a, (uint)ct_scalar_window(sd.v1, top, CT_SD_GROUP_SIZE));
+    CTJacobianPoint acc = ct_sd_seed(t);
+    t = ct_sd_table_lookup(table_b, (uint)ct_scalar_window(sd.v2, top, CT_SD_GROUP_SIZE));
+    acc = ct_point_add_mixed(acc, t);
+
+    for (int grp = CT_SD_GROUPS - 2; grp >= 0; --grp) {
+        for (int d = 0; d < CT_SD_GROUP_SIZE; ++d)
+            acc = ct_point_dbl(acc);
+        int const pos = grp * CT_SD_GROUP_SIZE;
+        t = ct_sd_table_lookup(table_a, (uint)ct_scalar_window(sd.v1, pos, CT_SD_GROUP_SIZE));
+        acc = ct_point_add_mixed(acc, t);
+        t = ct_sd_table_lookup(table_b, (uint)ct_scalar_window(sd.v2, pos, CT_SD_GROUP_SIZE));
+        acc = ct_point_add_mixed(acc, t);
+    }
+
+    acc.infinity |= p_inf;
+    ct_point_clear_if_infinity(acc);
+    return acc;
+}
+
+// ---------------------------------------------------------------------------
+// CT generator multiplication: k*G (fixed base)
+// ---------------------------------------------------------------------------
+// Same signed-digit ladder, with the odd multiples of G and lambda*G read
+// straight from constant memory (every entry scanned).
 inline CTJacobianPoint ct_generator_mul_metal(thread const Scalar256 &k) {
-    CTGLVDecompositionMetal glv = ct_glv_decompose(k);
+    CTSignedDigitsMetal sd = ct_signed_digit_recode(k);
 
-    constexpr int TABLE_SIZE = 16;
-    CTAffinePoint table_a[TABLE_SIZE];
-    CTAffinePoint table_b[TABLE_SIZE];
+    int const top = (CT_SD_GROUPS - 1) * CT_SD_GROUP_SIZE;
+    CTAffinePoint t = ct_sd_const_table_lookup(&CT_SD_G_ODD_METAL[0][0],
+                                               (uint)ct_scalar_window(sd.v1, top, CT_SD_GROUP_SIZE));
+    CTJacobianPoint acc = ct_sd_seed(t);
+    t = ct_sd_const_table_lookup(&CT_SD_LAMBDA_G_ODD_METAL[0][0],
+                                 (uint)ct_scalar_window(sd.v2, top, CT_SD_GROUP_SIZE));
+    acc = ct_point_add_mixed(acc, t);
 
-    table_a[0].x = field_zero();
-    table_a[0].y = field_zero();
-    table_a[0].infinity = 0xFFFFFFFFu;
-    table_b[0] = table_a[0];
-
-    // Load from constant tables (8x32 format)
-    for (int i = 0; i < 15; ++i) {
-        for (int j = 0; j < 8; ++j) {
-            table_a[i + 1].x.limbs[j] = CT_G_TABLE_A_METAL[i][j];
-            table_a[i + 1].y.limbs[j] = CT_G_TABLE_A_METAL[i][j + 8];
-            table_b[i + 1].x.limbs[j] = CT_G_TABLE_B_METAL[i][j];
-            table_b[i + 1].y.limbs[j] = CT_G_TABLE_B_METAL[i][j + 8];
-        }
-        table_a[i + 1].infinity = 0;
-        table_b[i + 1].infinity = 0;
+    for (int grp = CT_SD_GROUPS - 2; grp >= 0; --grp) {
+        for (int d = 0; d < CT_SD_GROUP_SIZE; ++d)
+            acc = ct_point_dbl(acc);
+        int const pos = grp * CT_SD_GROUP_SIZE;
+        t = ct_sd_const_table_lookup(&CT_SD_G_ODD_METAL[0][0],
+                                     (uint)ct_scalar_window(sd.v1, pos, CT_SD_GROUP_SIZE));
+        acc = ct_point_add_mixed(acc, t);
+        t = ct_sd_const_table_lookup(&CT_SD_LAMBDA_G_ODD_METAL[0][0],
+                                     (uint)ct_scalar_window(sd.v2, pos, CT_SD_GROUP_SIZE));
+        acc = ct_point_add_mixed(acc, t);
     }
 
-    for (int i = 1; i < TABLE_SIZE; ++i) {
-        ct_point_cneg_y(table_a[i], glv.k1_neg);
-        ct_point_cneg_y(table_b[i], glv.k2_neg);
-    }
-
-    CTJacobianPoint result = ct_point_infinity();
-    for (int w = 32; w >= 0; --w) {
-        result = ct_point_dbl(result);
-        result = ct_point_dbl(result);
-        result = ct_point_dbl(result);
-        result = ct_point_dbl(result);
-
-        int bit_pos = w * 4;
-        int limb_idx = bit_pos >> 5;
-        int bit_off = bit_pos & 31;
-        int d1 = (int)((glv.k1.limbs[limb_idx] >> bit_off) & 0xFu);
-        int d2 = (int)((glv.k2.limbs[limb_idx] >> bit_off) & 0xFu);
-
-        CTAffinePoint entry1 = ct_affine_table_lookup(table_a, TABLE_SIZE, d1);
-        result = ct_point_add_mixed(result, entry1);
-
-        CTAffinePoint entry2 = ct_affine_table_lookup(table_b, TABLE_SIZE, d2);
-        result = ct_point_add_mixed(result, entry2);
-    }
-    return result;
+    ct_point_clear_if_infinity(acc);
+    return acc;
 }
 
 #endif // SECP256K1_CT_POINT_H

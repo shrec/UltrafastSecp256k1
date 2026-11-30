@@ -1,5 +1,56 @@
 # Audit Changelog
 
+## 2026-11-30 - GPU CT scalar multiplication: DPA hardening, CPU-parity signed-digit recoding (`audit/test_regression_gpu_ct_signed_digit_recoding.cpp`)
+
+**Surface.** CUDA `ct::ct_generator_mul`, `ct::ct_scalar_mul` and
+`ct::ct_scalar_mul_varbase` (`src/cuda/include/ct/ct_point.cuh`); OpenCL
+`ct_generator_mul_impl` and `ct_scalar_mul_point`
+(`src/opencl/kernels/secp256k1_ct_point.cl`); their Metal mirrors
+(`src/metal/shaders/secp256k1_ct_point.h`). Signatures are unchanged, so every
+caller (sign, recoverable sign, pubkey, BIP-32, ECDH, BIP-352, ZK provers) gets
+the change.
+
+**Before.** Unsigned 4-bit windows over the GLV halves of k. Table entry 0 was
+the identity with all-zero coordinates and the accumulator started at the point
+at infinity (X = Y = Z = 0). While the leading digits of k1 or k2 were zero,
+every doubling and addition ran on all-zero operands, and every zero digit
+added the all-zero entry: a constant instruction trace whose operand values
+depend on the secret digits.
+
+**Now.** DPA hardening, CPU-parity signed-digit recoding, a port of
+`scalar_mul_jac` (`src/cpu/src/ct_point.cpp`) with its constants: s =
+(k + K_CONST)/2, CT GLV split of s, v_i = s_i + 2^128 (`ct_glv_make_v`), 26
+groups of 5 bits read as odd nonzero digits, 16-entry odd-multiple tables with a
+CT conditional negation of y, and the accumulator seeded from the first lookup.
+k*G reads odd multiples of G and lambda*G from constant memory (the same values
+on all three backends); k*P builds them at runtime. k = 0 and P = infinity
+return infinity with the same encoding as before. Related fixes in the same
+path: the OpenCL `ct_scalar_half_impl` and Metal `ct_scalar_half` now keep the
+carry of a + n (bit 255 of the half was lost for most odd inputs); the CUDA CT
+GLV split rounds with a carry (`ct_mul_shift_384`) instead of the branching
+`mul_shift_384`; the removed Metal 15-entry G table had a truncated limb in its
+14G entry (`0xA3F95BC` for `0x7A3F95BC`).
+
+**Guards.**
+- `regression_gpu_ct_signed_digit_recoding` (section `ct_analysis`, blocking;
+  standalone CTest `regression_gpu_ct_signed_digit_recoding`): source scan of
+  all three backends with no GPU. No multiplier seeds an accumulator with the
+  point at infinity or builds an identity or zero-coordinate table entry; the
+  K_CONST transform and the CPU window are applied; K_CONST equals the CPU
+  constant; the odd-multiple tables are identical across backends, start at G,
+  lie on the curve and the lambda table is (beta*x, y). Negative controls run
+  the same scan on the old pattern, on real code with an infinity seed or with
+  the recoding call removed, and on a table with one flipped limb; each fails.
+- CUDA `gpu_audit_runner` module `ct_signed_digit`: the recoding identity, and
+  CT k*G / k*P / varbase k*P against the variable-time path for 1, 2, 3, n-1,
+  n-2, (n-1)/2, 2^128-1, 2^128, lambda, n-lambda; GLV halves with 0, 4, 8, 64,
+  120 and 127 leading zero bits (as k and as the k whose recoded s has them),
+  k1 = 0 and k2 = 0; 2048 random scalars; k = 0 and P = infinity.
+- OpenCL `opencl_audit_runner` module `ct_glv_scalar_mul`: the same edge
+  scalars added to its corpus, the recoding identity, and P = infinity.
+- Metal is mirrored line for line and is not compiled on Linux; it is covered
+  by the source scan and the macOS CI job.
+
 ## 2026-11-05 - Dev CI fixes after the issue #466 push
 
 - **UFSECP_LANES no longer echoes the raw value.** A rejected value was printed

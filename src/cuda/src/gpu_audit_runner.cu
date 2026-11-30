@@ -2709,6 +2709,262 @@ static int audit_ct_point_ops() {
 }
 
 // ============================================================================
+// CT signed-digit recoding (DPA hardening, CPU-parity signed-digit recoding)
+// ============================================================================
+// ct::ct_generator_mul, ct::ct_scalar_mul and ct::ct_scalar_mul_varbase recode
+// k as s = (k + K_CONST)/2, split s with GLV and add one signed odd 5-bit
+// digit per half per group (26 groups). This module checks on the device:
+//   - the recoding identity
+//       (2*v1 - (2^130 - 1)) + lambda*(2*v2 - (2^130 - 1)) == k (mod n)
+//     and v1, v2 < 2^129, for every scalar below;
+//   - CT k*G == scalar_mul_generator_const(k); CT k*P (P with Z != 1) and
+//     varbase k*P (P affine) == scalar_mul(P, k); compared projectively;
+//   - scalars: 1, 2, 3, n-1, n-2, (n-1)/2, 2^128-1, 2^128, lambda, n-lambda;
+//     for z in {0, 4, 8, 64, 120, 127}, with a, b of 128 - z bits:
+//     a + lambda*b, a - lambda*b, -(a + lambda*b), lambda*b (k1 = 0) and
+//     a (k2 = 0), each both as k and as the k whose s is that value
+//     (2*x - K_CONST), which gives the recoded halves z leading zero bits,
+//     i.e. long runs of equal digits; plus 2048 random scalars;
+//   - k = 0 and P = infinity return infinity with x = y = z = 0, as before.
+#if !SECP256K1_CUDA_LIMBS_32
+__device__ static void sd_set(Scalar* s, uint64_t l0, uint64_t l1,
+                              uint64_t l2, uint64_t l3) {
+    s->limbs[0] = l0; s->limbs[1] = l1; s->limbs[2] = l2; s->limbs[3] = l3;
+}
+
+// 2*x - K_CONST (mod n): the scalar k whose recoded s equals x.
+__device__ static void sd_k_from_s(const Scalar* x, Scalar* k) {
+    Scalar kc, two_x;
+    for (int i = 0; i < 4; i++) kc.limbs[i] = ct::CT_SD_K_CONST[i];
+    ct::scalar_add(x, x, &two_x);
+    ct::scalar_sub(&two_x, &kc, k);
+}
+
+__device__ static bool sd_points_equal(const JacobianPoint* a, const JacobianPoint* b) {
+    if (a->infinity || b->infinity) return a->infinity && b->infinity;
+    FieldElement z1z1, z2z2, u1, u2, t, s1, s2, d;
+    field_sqr(&a->z, &z1z1);
+    field_sqr(&b->z, &z2z2);
+    field_mul(&a->x, &z2z2, &u1);
+    field_mul(&b->x, &z1z1, &u2);
+    field_sub(&u1, &u2, &d);
+    if (!ct::field_is_zero(&d)) return false;
+    field_mul(&z2z2, &b->z, &t);
+    field_mul(&a->y, &t, &s1);
+    field_mul(&z1z1, &a->z, &t);
+    field_mul(&b->y, &t, &s2);
+    field_sub(&s1, &s2, &d);
+    return ct::field_is_zero(&d) != 0;
+}
+
+__device__ static bool sd_is_zero_infinity(const JacobianPoint* r) {
+    uint64_t acc = 0;
+    for (int i = 0; i < 4; i++) acc |= r->x.limbs[i] | r->y.limbs[i] | r->z.limbs[i];
+    return r->infinity && acc == 0;
+}
+
+__global__ void audit_ct_sd_edge_scalars_kernel(Scalar* out, int* count_out) {
+    int n_out = 0;
+    Scalar zero, one, two, lam;
+    sd_set(&zero, 0, 0, 0, 0);
+    sd_set(&one, 1, 0, 0, 0);
+    sd_set(&two, 2, 0, 0, 0);
+    for (int i = 0; i < 4; i++) lam.limbs[i] = LAMBDA[i];
+
+    sd_set(&out[n_out++], 1, 0, 0, 0);
+    sd_set(&out[n_out++], 2, 0, 0, 0);
+    sd_set(&out[n_out++], 3, 0, 0, 0);
+    ct::scalar_sub(&zero, &one, &out[n_out++]);              // n - 1
+    ct::scalar_sub(&zero, &two, &out[n_out++]);              // n - 2
+    for (int i = 0; i < 4; i++) out[n_out].limbs[i] = ct::HALF_ORDER[i];
+    n_out++;                                                 // (n - 1)/2
+    sd_set(&out[n_out++], ~0ULL, ~0ULL, 0, 0);               // 2^128 - 1
+    sd_set(&out[n_out++], 0, 0, 1, 0);                       // 2^128
+    out[n_out++] = lam;                                      // lambda
+    ct::scalar_neg(&lam, &out[n_out++]);                     // n - lambda
+
+    const int zs[6] = {0, 4, 8, 64, 120, 127};
+    for (int zi = 0; zi < 6; zi++) {
+        int const bits = 128 - zs[zi];
+        // a: all ones below `bits`; b: 0xA5.. pattern with bit (bits - 1) set
+        Scalar a, b;
+        sd_set(&a, 0, 0, 0, 0);
+        sd_set(&b, 0, 0, 0, 0);
+        for (int bit = 0; bit < bits; bit++) {
+            a.limbs[bit >> 6] |= 1ULL << (bit & 63);
+            if (((0xA5A5A5A5A5A5A5A5ULL >> (bit & 63)) & 1ULL) || bit == bits - 1)
+                b.limbs[bit >> 6] |= 1ULL << (bit & 63);
+        }
+        Scalar lb, sum, diff, neg_sum;
+        ct::scalar_mul(&lam, &b, &lb);
+        ct::scalar_add(&a, &lb, &sum);
+        ct::scalar_sub(&a, &lb, &diff);
+        ct::scalar_neg(&sum, &neg_sum);
+        const Scalar* forms[5] = { &sum, &diff, &neg_sum, &lb, &a };
+        for (int f = 0; f < 5; f++) {
+            out[n_out++] = *forms[f];
+            sd_k_from_s(forms[f], &out[n_out++]);
+        }
+    }
+    *count_out = n_out;
+}
+
+// P = 7G, once with a non-trivial Z (c^2 X, c^3 Y, c Z) and once affine (Z = 1).
+__global__ void audit_ct_sd_base_kernel(JacobianPoint* p_jac, JacobianPoint* p_aff) {
+    Scalar seven;
+    sd_set(&seven, 7, 0, 0, 0);
+    JacobianPoint p;
+    scalar_mul_generator_const(&seven, &p);
+
+    FieldElement zi, zi2, zi3;
+    field_inv(&p.z, &zi);
+    field_sqr(&zi, &zi2);
+    field_mul(&zi, &zi2, &zi3);
+    field_mul(&p.x, &zi2, &p_aff->x);
+    field_mul(&p.y, &zi3, &p_aff->y);
+    field_set_one(&p_aff->z);
+    p_aff->infinity = false;
+
+    FieldElement c, c2, c3;
+    c.limbs[0] = 5; c.limbs[1] = 0; c.limbs[2] = 0; c.limbs[3] = 0;
+    field_sqr(&c, &c2);
+    field_mul(&c2, &c, &c3);
+    field_mul(&p.x, &c2, &p_jac->x);
+    field_mul(&p.y, &c3, &p_jac->y);
+    field_mul(&p.z, &c, &p_jac->z);
+    p_jac->infinity = false;
+}
+
+__global__ void audit_ct_sd_compare_kernel(const Scalar* ks, int count,
+                                           const JacobianPoint* p_jac,
+                                           const JacobianPoint* p_aff,
+                                           int* fail_count, int* first_fail) {
+    int const i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= count) return;
+    Scalar const k = ks[i];
+    int bad = 0;
+
+    // Recoding identity and range
+    Scalar v1, v2;
+    ct::ct_signed_digit_recode(&k, &v1, &v2);
+    if (v1.limbs[3] != 0 || v1.limbs[2] > 1 || v2.limbs[3] != 0 || v2.limbs[2] > 1) bad |= 1;
+    Scalar c130, lam, d1, d2, t, sum;
+    sd_set(&c130, ~0ULL, ~0ULL, 3, 0);                       // 2^130 - 1
+    for (int j = 0; j < 4; j++) lam.limbs[j] = LAMBDA[j];
+    ct::scalar_add(&v1, &v1, &t);
+    ct::scalar_sub(&t, &c130, &d1);
+    ct::scalar_add(&v2, &v2, &t);
+    ct::scalar_sub(&t, &c130, &d2);
+    ct::scalar_mul(&lam, &d2, &t);
+    ct::scalar_add(&d1, &t, &sum);
+    if (!ct::scalar_eq(&sum, &k)) bad |= 2;
+
+    JacobianPoint ct_r, vt_r;
+    ct::ct_generator_mul(&k, &ct_r);
+    scalar_mul_generator_const(&k, &vt_r);
+    if (!sd_points_equal(&ct_r, &vt_r)) bad |= 4;
+
+    scalar_mul(p_aff, &k, &vt_r);
+    ct::ct_scalar_mul(p_jac, &k, &ct_r);
+    if (!sd_points_equal(&ct_r, &vt_r)) bad |= 8;
+    ct::ct_scalar_mul_varbase(p_aff, &k, &ct_r);
+    if (!sd_points_equal(&ct_r, &vt_r)) bad |= 16;
+
+    if (bad) {
+        atomicAdd(fail_count, 1);
+        atomicMin(first_fail, i * 32 + bad);
+    }
+}
+
+__global__ void audit_ct_sd_infinity_kernel(const JacobianPoint* p_jac, int* result) {
+    Scalar zero, five;
+    sd_set(&zero, 0, 0, 0, 0);
+    sd_set(&five, 5, 0, 0, 0);
+    JacobianPoint r;
+    ct::ct_generator_mul(&zero, &r);
+    if (!sd_is_zero_infinity(&r)) { *result = 1; return; }
+    ct::ct_scalar_mul(p_jac, &zero, &r);
+    if (!sd_is_zero_infinity(&r)) { *result = 2; return; }
+    ct::ct_scalar_mul_varbase(p_jac, &zero, &r);
+    if (!sd_is_zero_infinity(&r)) { *result = 3; return; }
+    JacobianPoint inf = *p_jac;
+    inf.infinity = true;
+    ct::ct_scalar_mul(&inf, &five, &r);
+    if (!sd_is_zero_infinity(&r)) { *result = 4; return; }
+    ct::ct_scalar_mul_varbase(&inf, &five, &r);
+    if (!sd_is_zero_infinity(&r)) { *result = 5; return; }
+    *result = 0;
+}
+
+static uint64_t sd_splitmix64(uint64_t& state) {
+    uint64_t z = (state += 0x9E3779B97F4A7C15ULL);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    return z ^ (z >> 31);
+}
+#endif // !SECP256K1_CUDA_LIMBS_32
+
+static int audit_ct_signed_digit_recoding() {
+#if SECP256K1_CUDA_LIMBS_32
+    return 0;
+#else
+    constexpr int kMaxEdge = 96;
+    constexpr int kRandom  = 2048;
+    Scalar* d_k = nullptr;
+    JacobianPoint* d_pj = nullptr;
+    JacobianPoint* d_pa = nullptr;
+    int* d_ints = nullptr;   // [0] edge count, [1] fail count, [2] first fail, [3] infinity result
+    CUDA_CHECK(cudaMalloc(&d_k, (kMaxEdge + kRandom) * sizeof(Scalar)));
+    CUDA_CHECK(cudaMalloc(&d_pj, sizeof(JacobianPoint)));
+    CUDA_CHECK(cudaMalloc(&d_pa, sizeof(JacobianPoint)));
+    CUDA_CHECK(cudaMalloc(&d_ints, 4 * sizeof(int)));
+    int h_ints[4] = { 0, 0, 0x7FFFFFFF, -1 };
+    CUDA_CHECK(cudaMemcpy(d_ints, h_ints, sizeof(h_ints), cudaMemcpyHostToDevice));
+
+    audit_ct_sd_edge_scalars_kernel<<<1,1>>>(d_k, &d_ints[0]);
+    audit_ct_sd_base_kernel<<<1,1>>>(d_pj, d_pa);
+    CUDA_CHECK(cudaDeviceSynchronize());
+    int h_edge = 0;
+    CUDA_CHECK(cudaMemcpy(&h_edge, &d_ints[0], sizeof(int), cudaMemcpyDeviceToHost));
+    if (h_edge <= 0 || h_edge > kMaxEdge) {
+        std::printf("    ct_signed_digit: edge scalar count %d out of range\n", h_edge);
+        cudaFree(d_k); cudaFree(d_pj); cudaFree(d_pa); cudaFree(d_ints);
+        return 1;
+    }
+
+    // Random scalars below n: a top limb of all ones is cleared to 2^63 - 1.
+    Scalar* h_rand = new Scalar[kRandom];
+    uint64_t state = 0x5D1C0DE5EEDULL;
+    for (int i = 0; i < kRandom; i++) {
+        for (int j = 0; j < 4; j++) h_rand[i].limbs[j] = sd_splitmix64(state);
+        if (h_rand[i].limbs[3] == ~0ULL) h_rand[i].limbs[3] = 0x7FFFFFFFFFFFFFFFULL;
+    }
+    CUDA_CHECK(cudaMemcpy(d_k + h_edge, h_rand, kRandom * sizeof(Scalar),
+                          cudaMemcpyHostToDevice));
+    delete[] h_rand;
+
+    int const total = h_edge + kRandom;
+    audit_ct_sd_compare_kernel<<<(total + 63) / 64, 64>>>(d_k, total, d_pj, d_pa,
+                                                          &d_ints[1], &d_ints[2]);
+    audit_ct_sd_infinity_kernel<<<1,1>>>(d_pj, &d_ints[3]);
+    CUDA_CHECK(cudaDeviceSynchronize());
+    CUDA_CHECK(cudaMemcpy(h_ints, d_ints, sizeof(h_ints), cudaMemcpyDeviceToHost));
+    cudaFree(d_k); cudaFree(d_pj); cudaFree(d_pa); cudaFree(d_ints);
+
+    if (h_ints[1] != 0) {
+        std::printf("    ct_signed_digit: %d/%d scalars mismatch (first index %d, mask 0x%x: "
+                    "1 range, 2 identity, 4 k*G, 8 k*P, 16 varbase)\n",
+                    h_ints[1], total, h_ints[2] / 32, h_ints[2] % 32);
+    }
+    if (h_ints[3] != 0) {
+        std::printf("    ct_signed_digit: k = 0 / P = infinity case %d not canonical infinity\n",
+                    h_ints[3]);
+    }
+    return (h_ints[1] == 0 && h_ints[3] == 0) ? 0 : 1;
+#endif
+}
+
+// ============================================================================
 // GPU ChaCha20 KAT (RFC 8439 §2.3.2 known-answer test)
 // ============================================================================
 // This test runs a ChaCha20 block directly on GPU hardware using the CORRECT
@@ -2887,6 +3143,7 @@ static const GpuAuditModule GPU_MODULES[] = {
     { "ct_field_ops",      "CT field add/sub/mul/inv roundtrip",          "ct_analysis", audit_ct_field_ops, false },
     { "ct_scalar_ops",     "CT scalar add/sub/inv/cneg roundtrip",        "ct_analysis", audit_ct_scalar_ops, false },
     { "ct_point_ops",      "CT point dbl/add/gen_mul consistency",        "ct_analysis", audit_ct_point_ops, false },
+    { "ct_signed_digit",   "CT signed-digit k*G / k*P vs VT (edge + 2048 random)", "ct_analysis", audit_ct_signed_digit_recoding, false },
     { "ct_ecdsa_rt",       "CT ECDSA sign + fast verify roundtrip",       "ct_analysis", audit_ct_ecdsa_roundtrip, false },
     { "ct_schnorr_rt",     "CT Schnorr sign + fast verify roundtrip",     "ct_analysis", audit_ct_schnorr_roundtrip, false },
     { "ct_fast_parity",    "CT vs FAST ECDSA bit-exact parity",           "ct_analysis", audit_ct_fast_parity, false },

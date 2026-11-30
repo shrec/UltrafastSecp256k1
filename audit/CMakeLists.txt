@@ -3733,6 +3733,23 @@ add_test(NAME regression_opencl_kernel_closure
 set_tests_properties(regression_opencl_kernel_closure PROPERTIES
     TIMEOUT 60 LABELS "audit;regression;opencl;kernels")
 
+# -- GPU CT signed-digit recoding (DPA hardening, CPU-parity) --------------------
+# Source scan of the CUDA, OpenCL and Metal CT k*G / k*P multipliers: no
+# accumulator seeded with the point at infinity, no identity / zero-coordinate
+# table entry, the K_CONST transform and odd-multiple tables in place, constant
+# tables identical across backends, with a live negative control on the old
+# pattern. Runs with no GPU and no vendor compiler.
+add_executable(test_regression_gpu_ct_signed_digit_recoding_standalone
+    test_regression_gpu_ct_signed_digit_recoding.cpp)
+audit_target_defaults(test_regression_gpu_ct_signed_digit_recoding_standalone)
+target_compile_definitions(test_regression_gpu_ct_signed_digit_recoding_standalone PRIVATE
+    STANDALONE_TEST
+    UFSECP_SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME regression_gpu_ct_signed_digit_recoding
+    COMMAND test_regression_gpu_ct_signed_digit_recoding_standalone)
+set_tests_properties(regression_gpu_ct_signed_digit_recoding PROPERTIES
+    TIMEOUT 60 LABELS "audit;regression;ct;gpu;cuda;opencl;metal")
+
 # -- Metal dispatch buffer-binding order --------------------------------------
 # schnorr_verify_batch bound {pks, msgs, ...} against a kernel declaring
 # {msg_hashes, pubkeys_x, ...}, so every valid BIP-340 signature was verified
@@ -4576,6 +4593,7 @@ add_executable(unified_audit_runner
     test_regression_metal_shader_closure.cpp
     # Regression: the OpenCL scan-only embed stays self-contained (#415).
     test_regression_opencl_kernel_closure.cpp
+    test_regression_gpu_ct_signed_digit_recoding.cpp
     test_regression_metal_buffer_binding_order.cpp
     # Regression: fixed-base cache does not litter the working directory.
     test_regression_fixed_base_cache_lifecycle.cpp

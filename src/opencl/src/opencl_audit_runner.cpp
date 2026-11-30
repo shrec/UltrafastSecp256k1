@@ -2346,21 +2346,28 @@ static int audit_inv_var_vs_fermat() {
 // =============================================================================
 // CT GLV decomposition + CT scalar multiplication vs the fast path
 // =============================================================================
-// ct_generator_mul_impl and ct_scalar_mul_point (secp256k1_ct_point.cl) scan
-// 33 four-bit windows (132 bits) of the GLV halves k1 and k2, so they are
-// correct only when ct_glv_decompose_impl returns a real split with
-// k1, k2 < 2^128. The old k1 = k, k2 = 0 stub dropped the top bits of every k
-// >= 2^132, so every CT signer and CT pubkey derivation on OpenCL was wrong.
+// ct_generator_mul_impl and ct_scalar_mul_point (secp256k1_ct_point.cl) recode
+// k as s = (k + K_CONST)/2, split s with ct_glv_decompose_impl and read the
+// offset halves v_i = s_i + 2^128 as 26 signed odd 5-bit digits (DPA hardening,
+// CPU-parity signed-digit recoding). That is correct only when the CT split is
+// real with |s1|, |s2| < 2^128 (the old k1 = k, k2 = 0 stub dropped the top bits
+// of k, so every CT signer and CT pubkey derivation on OpenCL was wrong).
 // audit_ct_glv_scalar_mul builds a test program that includes
 // secp256k1_ct_extended.cl -- the same source g_ext builds -- and checks, for
 // edge scalars (0, 1, 2, 3, n-1, n-2, (n-1)/2, (n+1)/2, 2^127, 2^128-1, 2^128,
-// 2^129, 2^255, lambda, lambda^2, n-lambda, zero / all-ones limb patterns)
+// 2^129, 2^255, lambda, lambda^2, n-lambda, zero / all-ones limb patterns;
+// a + lambda*b, a - lambda*b, -(a + lambda*b), lambda*b (k1 = 0) and a (k2 = 0)
+// with a, b of 128 - z bits for z in {0, 4, 8, 64, 120, 127}, each as k and as
+// 2*x - K_CONST so the recoded halves carry those leading zeros)
 // and 2048 seeded random k < n:
 //   1. ct_glv_decompose_impl: k1, k2 < 2^128, both sign masks are 0 or
 //      all-ones, and (+/-k1) + (+/-k2)*lambda == k (mod n), checked on the
 //      host with an independent double-and-add mod-n multiply
-//   2. ct_generator_mul_impl(k) == fast windowed k*G (no GLV in the reference)
-//   3. ct_scalar_mul_point(P, k) == fast windowed (k*m mod n)*G for P = m*G
+//   2. ct_signed_digit_recode_impl: v1, v2 < 2^129 and
+//      (2*v1 - (2^130 - 1)) + lambda*(2*v2 - (2^130 - 1)) == k (mod n)
+//   3. ct_generator_mul_impl(k) == fast windowed k*G (no GLV in the reference)
+//   4. ct_scalar_mul_point(P, k) == fast windowed (k*m mod n)*G for P = m*G
+//   5. ct_scalar_mul_point(infinity, k) returns infinity (x = y = 0, z = 1)
 
 static const char* const kCtGlvCheckSource = R"CLSRC(
 #include "secp256k1_ct_extended.cl"
@@ -2390,14 +2397,16 @@ static inline void ctglv_put_point(const JacobianPoint* p, __global ulong* o) {
     }
 }
 
-// in: 4 ulongs per item (k < n). out: 46 ulongs per item
+// in: 4 ulongs per item (k < n). out: 55 ulongs per item
 //   [0..3] k1  [4..7] k2  [8] k1_neg  [9] k2_neg      (ct_glv_decompose_impl)
 //   [10..18] ct_generator_mul_impl(k)                 [19..27] fast windowed k*G
 //   [28..36] ct_scalar_mul_point(P, k), P = m*G       [37..45] fast windowed (k*m mod n)*G
+//   [46] 1 when ct_scalar_mul_point(infinity, k) returns infinity as x = y = 0, z = 1
+//   [47..50] v1  [51..54] v2                          (ct_signed_digit_recode_impl)
 __kernel void ct_glv_check(__global const ulong* in, __global ulong* out, const uint count) {
     const uint gid = get_global_id(0);
     if (gid >= count) return;
-    __global ulong* o = out + (size_t)gid * 46;
+    __global ulong* o = out + (size_t)gid * 55;
     Scalar k;
     for (int i = 0; i < 4; ++i) k.limbs[i] = in[gid * 4 + i];
 
@@ -2428,6 +2437,19 @@ __kernel void ct_glv_check(__global const ulong* in, __global ulong* out, const 
     scalar_mul_mod_n_impl(&k, &m, &km);
     scalar_mul_generator_windowed_impl(&jr, &km);
     ctglv_put_point(&jr, o + 37);
+
+    // P = infinity stays fail-closed: infinity encoded as x = y = 0, z = 1
+    CTJacobianPoint pinf = p;
+    pinf.infinity = ~(ulong)0;
+    ct_scalar_mul_point(&pinf, &k, &ct_r);
+    ulong acc = ct_r.z.limbs[0] ^ 1UL;
+    for (int i = 0; i < 4; ++i) acc |= ct_r.x.limbs[i] | ct_r.y.limbs[i];
+    acc |= ct_r.z.limbs[1] | ct_r.z.limbs[2] | ct_r.z.limbs[3];
+    o[46] = (ct_r.infinity == ~(ulong)0 && acc == 0) ? 1UL : 0UL;
+
+    Scalar v1, v2;
+    ct_signed_digit_recode_impl(&k, &v1, &v2);
+    for (int i = 0; i < 4; ++i) { o[47 + i] = v1.limbs[i]; o[51 + i] = v2.limbs[i]; }
 }
 )CLSRC";
 
@@ -2501,6 +2523,40 @@ static std::vector<uint64_t> cg_corpus() {
     push_red(F, F, F, 0); push_red(0, F, F, F); push_red(F, F, F, F); // all-ones limbs
     push_red(0x8000000000000001ULL, 0, 0, 0x8000000000000000ULL);
 
+    // GLV halves with z leading zero bits (z = 0, 4, 8, 64, 120, 127): a, b of
+    // 128 - z bits; a + lambda*b, a - lambda*b, -(a + lambda*b), lambda*b
+    // (k1 = 0) and a (k2 = 0), each as k and as 2*x - K_CONST -- the k whose
+    // recoded s = (k + K_CONST)/2 is x, so the signed-digit halves carry those
+    // leading zeros (long runs of equal digits).
+    const uint64_t kc[4] = { 0xb5c2c1dcde9798d9ULL, 0x589ae84826ba29e4ULL,
+                             0xc2bdd6bf7c118d6bULL, 0xa4e88a7dcb13034eULL };
+    uint64_t nkc[4];
+    cg_neg_mod_n(kc, nkc);
+    const int zs[6] = { 0, 4, 8, 64, 120, 127 };
+    for (int zi = 0; zi < 6; ++zi) {
+        int const bits = 128 - zs[zi];
+        uint64_t a[4] = {0, 0, 0, 0}, b[4] = {0, 0, 0, 0};
+        for (int bit = 0; bit < bits; ++bit) {
+            a[bit >> 6] |= 1ULL << (bit & 63);
+            if (((0xA5A5A5A5A5A5A5A5ULL >> (bit & 63)) & 1ULL) || bit == bits - 1)
+                b[bit >> 6] |= 1ULL << (bit & 63);
+        }
+        uint64_t lb[4], nlb[4], f[5][4];
+        cg_mul_mod_n(CG_LAMBDA, b, lb);
+        cg_neg_mod_n(lb, nlb);
+        cg_add_mod_n(a, lb, f[0]);
+        cg_add_mod_n(a, nlb, f[1]);
+        cg_neg_mod_n(f[0], f[2]);
+        for (int j = 0; j < 4; ++j) { f[3][j] = lb[j]; f[4][j] = a[j]; }
+        for (int fi = 0; fi < 5; ++fi) {
+            uint64_t two_x[4], ks[4];
+            push(f[fi]);
+            cg_add_mod_n(f[fi], f[fi], two_x);
+            cg_add_mod_n(two_x, nkc, ks);
+            push(ks);
+        }
+    }
+
     uint64_t s = 0x6C7D15C0FFEE1234ULL;                           // splitmix64, fixed seed
     auto next = [&s]() {
         uint64_t z = (s += 0x9E3779B97F4A7C15ULL);
@@ -2543,7 +2599,8 @@ static int audit_ct_glv_scalar_mul() {
 
     std::vector<uint64_t> const in = cg_corpus();
     size_t const n = in.size() / 4;
-    std::vector<uint64_t> out(n * 46, 0);
+    size_t const stride = 55;
+    std::vector<uint64_t> out(n * stride, 0);
     int rc = 0;
     cl_int e2 = CL_SUCCESS;
     cl_mem d_in = clCreateBuffer(ctx, CL_MEM_READ_ONLY | CL_MEM_COPY_HOST_PTR,
@@ -2572,7 +2629,7 @@ static int audit_ct_glv_scalar_mul() {
     size_t bad = 0;
     for (size_t i = 0; i < n && rc == 0; ++i) {
         const uint64_t* kk = &in[i * 4];
-        const uint64_t* o = &out[i * 46];
+        const uint64_t* o = &out[i * stride];
         const uint64_t* k1 = o;
         const uint64_t* k2 = o + 4;
         uint64_t const F = ~0ULL;
@@ -2587,16 +2644,34 @@ static int audit_ct_glv_scalar_mul() {
             cg_add_mod_n(s1, s2l, sum);
             split_ok = iv_eq(sum, kk);
         }
+        // Signed-digit recoding: v1, v2 < 2^129 and
+        // (2*v1 - (2^130 - 1)) + lambda*(2*v2 - (2^130 - 1)) == k (mod n)
+        const uint64_t* v1 = o + 47;
+        const uint64_t* v2 = o + 51;
+        bool recode_ok = false;
+        if (v1[3] == 0 && v1[2] <= 1 && v2[3] == 0 && v2[2] <= 1) {
+            const uint64_t c130[4] = {F, F, 3, 0};
+            uint64_t nc[4], d1[4], d2[4], t[4], sum[4];
+            cg_neg_mod_n(c130, nc);
+            cg_add_mod_n(v1, v1, t); cg_add_mod_n(t, nc, d1);
+            cg_add_mod_n(v2, v2, t); cg_add_mod_n(t, nc, d2);
+            cg_mul_mod_n(CG_LAMBDA, d2, t);
+            cg_add_mod_n(d1, t, sum);
+            recode_ok = iv_eq(sum, kk);
+        }
         bool const gen_ok = std::equal(o + 10, o + 19, o + 19);
         bool const pt_ok = std::equal(o + 28, o + 37, o + 37);
         bool const k_zero = iv_is_zero(kk);
         bool const ref_ok = ((o[27] == 1) == k_zero) && ((o[45] == 1) == k_zero);
-        if (!(masks_ok && short_ok && split_ok && gen_ok && pt_ok && ref_ok)) {
+        bool const pinf_ok = (o[46] == 1);
+        if (!(masks_ok && short_ok && split_ok && recode_ok && gen_ok && pt_ok && ref_ok && pinf_ok)) {
             if (bad < 8) {
-                std::fprintf(stderr, "    scalar #%zu: masks=%d short=%d split=%d k*G=%d k*P=%d ref=%d\n",
-                             i, (int)masks_ok, (int)short_ok, (int)split_ok, (int)gen_ok,
-                             (int)pt_ok, (int)ref_ok);
+                std::fprintf(stderr, "    scalar #%zu: masks=%d short=%d split=%d recode=%d k*G=%d k*P=%d "
+                             "ref=%d P=inf=%d\n",
+                             i, (int)masks_ok, (int)short_ok, (int)split_ok, (int)recode_ok,
+                             (int)gen_ok, (int)pt_ok, (int)ref_ok, (int)pinf_ok);
                 iv_print("k", kk); iv_print("k1", k1); iv_print("k2", k2);
+                iv_print("v1", v1); iv_print("v2", v2);
                 iv_print("ct k*G x", o + 10); iv_print("ref k*G x", o + 19);
                 iv_print("ct k*P x", o + 28); iv_print("ref k*P x", o + 37);
             }
@@ -3620,7 +3695,7 @@ static const OclAuditModule OCL_MODULES[] = {
     { "ct_cmov",           "CT cmov256 / cswap256 correctness",                    "gpu_ct_smoke", audit_ct_smoke_cmov,    false },
     { "ct_ecdsa",          "CT ECDSA sign (privkey=1) + fast-path verify",         "gpu_ct_smoke", audit_ct_smoke_ecdsa,   false },
     { "ct_schnorr",        "CT Schnorr sign (privkey=1, BIP-340) + verify",        "gpu_ct_smoke", audit_ct_smoke_schnorr, false },
-    { "ct_glv_scalar_mul", "CT GLV split + CT k*G / k*P == fast path (edge + 2048 random)", "gpu_ct_smoke", audit_ct_glv_scalar_mul, false },
+    { "ct_glv_scalar_mul", "CT GLV split + signed-digit recoding + CT k*G / k*P == fast path (edge + 2048 random)", "gpu_ct_smoke", audit_ct_glv_scalar_mul, false },
     { "ct_add_mixed_neg",  "CT mixed add: P+(-P)=O flagged, O+Q=Q, P+P=2P, P+Q (Z=1, Z!=1)", "gpu_ct_smoke", audit_ct_add_mixed_negation, false },
 };
 static constexpr int NUM_OCL_MODULES = sizeof(OCL_MODULES) / sizeof(OCL_MODULES[0]);

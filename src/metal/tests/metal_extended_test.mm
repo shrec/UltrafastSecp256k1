@@ -865,7 +865,8 @@ static int test_ct_smoke(MetalCtx& ctx, bool verbose) {
 // metallib: it is appended to secp256k1_kernels.metal (its quoted #includes
 // expanded from the shader directory) and compiled here at runtime. Mirrors
 // the OpenCL audit module ct_add_mixed_neg. For P = i*G (i = 1, 2, 3, 7, 15,
-// taken from CT_G_TABLE_A_METAL) with Z = 1 and with Z = c != 1, and for a
+// built from the odd-multiple table CT_SD_G_ODD_METAL: odd i directly, even i
+// by doubling the odd part) with Z = 1 and with Z = c != 1, and for a
 // CT k*G multiple:
 //   out[0] P + (-P) has the infinity flag set, and (P + (-P)) + O stays O
 //   out[1] (P + (-P)) + Q == Q, also after one doubling of P + (-P)
@@ -876,13 +877,28 @@ static int test_ct_smoke(MetalCtx& ctx, bool verbose) {
 static const char* const kCtAddNegKernelSource = R"MTLSRC(
 
 // ---- ct_point_add_mixed P + (-P) regression (appended by metal_extended_test) ----
+// i*G, 1 <= i <= 31: i = m * 2^e with m odd; (m)G is CT_SD_G_ODD_METAL[(m-1)/2].
 inline CTAffinePoint ctneg_table_point(int i) {
+    int e = 0;
+    while ((i & 1) == 0) { i >>= 1; ++e; }
     CTAffinePoint a;
     for (int j = 0; j < 8; ++j) {
-        a.x.limbs[j] = CT_G_TABLE_A_METAL[i - 1][j];
-        a.y.limbs[j] = CT_G_TABLE_A_METAL[i - 1][j + 8];
+        a.x.limbs[j] = CT_SD_G_ODD_METAL[(i - 1) / 2][j];
+        a.y.limbs[j] = CT_SD_G_ODD_METAL[(i - 1) / 2][j + 8];
     }
     a.infinity = 0;
+    if (e == 0) return a;
+    CTJacobianPoint p;
+    p.x = a.x;
+    p.y = a.y;
+    p.z = field_one();
+    p.infinity = 0;
+    for (int d = 0; d < e; ++d) p = ct_point_dbl(p);
+    FieldElement zi = ct_field_inv(p.z);
+    FieldElement zi2 = field_sqr(zi);
+    FieldElement zi3 = field_mul(zi, zi2);
+    a.x = field_mul(p.x, zi2);
+    a.y = field_mul(p.y, zi3);
     return a;
 }
 

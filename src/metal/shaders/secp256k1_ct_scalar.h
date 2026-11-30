@@ -77,17 +77,20 @@ inline Scalar256 ct_scalar_neg(thread const Scalar256 &a) {
 // ---------------------------------------------------------------------------
 // CT scalar_half
 // ---------------------------------------------------------------------------
+// For odd a, a + n can exceed 2^256 (n > 2^255): the carry out of the 256-bit
+// add is bit 255 of the half and is shifted back in (mirror of the OpenCL
+// ct_scalar_half_impl). Without it the top bit was lost for almost every odd a.
 inline Scalar256 ct_scalar_half(thread const Scalar256 &a) {
     uint odd_mask = ct_bool_to_mask((bool)(a.limbs[0] & 1u));
     uint tmp[8];
-    ct_add_8limb(a.limbs, CT_ORDER_N, tmp);
+    uint const carry = ct_add_8limb(a.limbs, CT_ORDER_N, tmp);
     uint src[8];
     for (int i = 0; i < 8; ++i)
         src[i] = (a.limbs[i] & ~odd_mask) | (tmp[i] & odd_mask);
     Scalar256 r;
     for (int i = 0; i < 7; ++i)
         r.limbs[i] = (src[i] >> 1) | (src[i + 1] << 31);
-    r.limbs[7] = src[7] >> 1;
+    r.limbs[7] = (src[7] >> 1) | ((carry & odd_mask) << 31);
     return r;
 }
 
@@ -279,6 +282,62 @@ inline CTGLVDecompositionMetal ct_glv_decompose(thread const Scalar256 &k) {
     neg = ct_scalar_neg(k2_mod);
     ct_scalar_cmov(out.k2, neg, out.k2_neg);
     return out;
+}
+
+// ---------------------------------------------------------------------------
+// CT signed-digit recoding (DPA hardening, CPU-parity signed-digit recoding)
+// ---------------------------------------------------------------------------
+// Line-for-line mirror of ct_signed_digit_recode_impl in
+// src/opencl/kernels/secp256k1_ct_scalar.cl, in 8x32-bit limbs. A 5-bit group
+// b of v stands for the odd digit 2*b - 31. With s = (k + K_CONST)/2,
+// s = s1 + lambda*s2 (|s1|, |s2| < 2^128) and v_i = s_i + 2^128 (0 <= v_i < 2^129):
+//   (2*v1 - (2^130 - 1)) + lambda*(2*v2 - (2^130 - 1)) = 2*s - K_CONST = k (mod n).
+#define CT_SD_GROUP_SIZE 5
+#define CT_SD_TABLE_SIZE 16   // odd multiples 1, 3, ..., 31
+#define CT_SD_GROUPS     26   // ceil(129 / 5)
+
+// K_CONST = (2^129 - 1) * (1 + lambda) mod n (CPU scalar_mul_jac K_CONST), 8x32 LE
+constant uint CT_SD_K_CONST_METAL[8] = {
+    0xde9798d9u, 0xb5c2c1dcu, 0x26ba29e4u, 0x589ae848u,
+    0x7c118d6bu, 0xc2bdd6bfu, 0xcb13034eu, 0xa4e88a7du
+};
+
+// v = 2^128 + k_abs (k_neg == 0) or 2^128 - k_abs (k_neg all-ones); k_abs < 2^128.
+inline Scalar256 ct_glv_make_v(thread const Scalar256 &k_abs, uint k_neg) {
+    uint two128[8] = { 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u };
+    uint pos[8], neg[8];
+    ct_add_8limb(k_abs.limbs, two128, pos);
+    ct_sub_8limb(two128, k_abs.limbs, neg);
+    Scalar256 v;
+    for (int i = 0; i < 8; ++i)
+        v.limbs[i] = (neg[i] & k_neg) | (pos[i] & ~k_neg);
+    return v;
+}
+
+struct CTSignedDigitsMetal {
+    Scalar256 v1;
+    Scalar256 v2;
+};
+
+// k -> (v1, v2): s = (k + K_CONST)/2, CT GLV split of s, offset both halves.
+inline CTSignedDigitsMetal ct_signed_digit_recode(thread const Scalar256 &k) {
+    Scalar256 kc;
+    for (int i = 0; i < 8; ++i) kc.limbs[i] = CT_SD_K_CONST_METAL[i];
+    Scalar256 t = ct_scalar_add(k, kc);
+    Scalar256 s = ct_scalar_half(t);
+    CTGLVDecompositionMetal glv = ct_glv_decompose(s);
+    CTSignedDigitsMetal out;
+    out.v1 = ct_glv_make_v(glv.k1, glv.k1_neg);
+    out.v2 = ct_glv_make_v(glv.k2, glv.k2_neg);
+    return out;
+}
+
+// 5-bit group b -> (index, sign mask): the top bit of b is the sign (1 = +);
+// index = low bits of b, or of ~b when negative; |digit| = 2*index + 1.
+inline void ct_sd_digit(uint b, thread uint &index, thread uint &neg_mask) {
+    uint const m = ct_bool_to_mask(((b >> (CT_SD_GROUP_SIZE - 1)) & 1u) == 0u);
+    neg_mask = m;
+    index = (m ^ b) & (uint)(CT_SD_TABLE_SIZE - 1);
 }
 
 #endif // SECP256K1_CT_SCALAR_H

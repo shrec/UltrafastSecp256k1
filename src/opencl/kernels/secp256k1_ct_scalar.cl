@@ -74,17 +74,20 @@ static inline void ct_scalar_neg_impl(const Scalar* a, Scalar* r) {
 // ---------------------------------------------------------------------------
 // CT scalar_half: r = a/2 mod n (branchless)
 // ---------------------------------------------------------------------------
+// For odd a, a + n can exceed 2^256 (n > 2^255): the carry out of the 256-bit
+// add is bit 255 of the half and is shifted back in (same as the CUDA and CPU
+// scalar_half). Without it the top bit was lost for almost every odd a.
 static inline void ct_scalar_half_impl(const Scalar* a, Scalar* r) {
     ulong odd_mask = ct_bool_to_mask(a->limbs[0] & 1);
     const ulong n[4] = { CT_ORDER_N0, CT_ORDER_N1, CT_ORDER_N2, CT_ORDER_N3 };
     ulong tmp[4];
-    ct_add256(a->limbs, n, tmp);
+    ulong const carry = ct_add256(a->limbs, n, tmp);
     ulong src[4];
     for (int i = 0; i < 4; ++i)
         src[i] = (a->limbs[i] & ~odd_mask) | (tmp[i] & odd_mask);
     for (int i = 0; i < 3; ++i)
         r->limbs[i] = (src[i] >> 1) | (src[i + 1] << 63);
-    r->limbs[3] = src[3] >> 1;
+    r->limbs[3] = (src[3] >> 1) | ((carry & odd_mask) << 63);
 }
 
 // ---------------------------------------------------------------------------
@@ -267,6 +270,55 @@ static inline void ct_glv_decompose_impl(const Scalar* k, CTGLVDecompositionOCL*
     out->k2 = k2_mod;
     ct_scalar_neg_impl(&k2_mod, &neg);
     ct_scalar_cmov(&out->k2, &neg, out->k2_neg);
+}
+
+// ---------------------------------------------------------------------------
+// CT signed-digit recoding (DPA hardening, CPU-parity signed-digit recoding)
+// ---------------------------------------------------------------------------
+// Mirror of ct_signed_digit_recode in src/cuda/include/ct/ct_scalar.cuh and of
+// the scalar side of scalar_mul_jac in src/cpu/src/ct_point.cpp (same
+// constants, same 5-bit window). A 5-bit group b of v stands for the odd digit
+// 2*b - 31, so every digit is odd and nonzero. With s = (k + K_CONST)/2,
+// s = s1 + lambda*s2 (|s1|, |s2| < 2^128) and v_i = s_i + 2^128 (0 <= v_i < 2^129):
+//   (2*v1 - (2^130 - 1)) + lambda*(2*v2 - (2^130 - 1)) = 2*s - K_CONST = k (mod n).
+#define CT_SD_GROUP_SIZE 5
+#define CT_SD_TABLE_SIZE 16   // odd multiples 1, 3, ..., 31
+#define CT_SD_GROUPS     26   // ceil(129 / 5)
+
+// K_CONST = (2^129 - 1) * (1 + lambda) mod n (CPU scalar_mul_jac K_CONST)
+__constant ulong CT_SD_K_CONST[4] = {
+    0xb5c2c1dcde9798d9UL, 0x589ae84826ba29e4UL,
+    0xc2bdd6bf7c118d6bUL, 0xa4e88a7dcb13034eUL
+};
+
+// v = 2^128 + k_abs (k_neg == 0) or 2^128 - k_abs (k_neg all-ones); k_abs < 2^128.
+static inline void ct_glv_make_v_impl(const Scalar* k_abs, ulong k_neg, Scalar* v) {
+    const ulong two128[4] = { 0, 0, 1, 0 };
+    ulong pos[4], neg[4];
+    ct_add256(k_abs->limbs, two128, pos);
+    ct_sub256(two128, k_abs->limbs, neg);
+    for (int i = 0; i < 4; ++i)
+        v->limbs[i] = (neg[i] & k_neg) | (pos[i] & ~k_neg);
+}
+
+// k -> (v1, v2): s = (k + K_CONST)/2, CT GLV split of s, offset both halves.
+static inline void ct_signed_digit_recode_impl(const Scalar* k, Scalar* v1, Scalar* v2) {
+    Scalar kc, t, s;
+    for (int i = 0; i < 4; ++i) kc.limbs[i] = CT_SD_K_CONST[i];
+    ct_scalar_add_impl(k, &kc, &t);
+    ct_scalar_half_impl(&t, &s);
+    CTGLVDecompositionOCL glv;
+    ct_glv_decompose_impl(&s, &glv);
+    ct_glv_make_v_impl(&glv.k1, glv.k1_neg, v1);
+    ct_glv_make_v_impl(&glv.k2, glv.k2_neg, v2);
+}
+
+// 5-bit group b -> (index, sign mask): the top bit of b is the sign (1 = +);
+// index = low bits of b, or of ~b when negative; |digit| = 2*index + 1.
+static inline void ct_sd_digit(ulong b, ulong* index, ulong* neg_mask) {
+    ulong const m = ct_bool_to_mask((int)(((b >> (CT_SD_GROUP_SIZE - 1)) & 1UL) ^ 1UL));
+    *neg_mask = m;
+    *index = (m ^ b) & (ulong)(CT_SD_TABLE_SIZE - 1);
 }
 
 #endif // SECP256K1_CT_SCALAR_CL

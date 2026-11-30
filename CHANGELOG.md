@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **GPU CT k*G and k*P: DPA hardening, CPU-parity signed-digit recoding.** The
+  CUDA, OpenCL and Metal constant-time multipliers use the CPU `scalar_mul_jac`
+  recoding (K_CONST transform, signed odd 5-bit digits, odd-multiple tables) and
+  seed the accumulator from the first lookup; no table entry is the identity.
+  Results and signatures are unchanged. Also fixed in the same path: the
+  OpenCL/Metal CT scalar halving keeps the carry of a + n. Guarded by the audit
+  module `regression_gpu_ct_signed_digit_recoding` and the GPU runner checks
+  `ct_signed_digit` (CUDA) and `ct_glv_scalar_mul` (OpenCL).
+
 ## [4.7.0] - 2026-11-03
 
 A feature release with faster verification and new CPU and GPU paths. The C ABI
