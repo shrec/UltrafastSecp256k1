@@ -285,7 +285,10 @@ jobs:
           # MSVC CRT lacks) stay unresolved for the consumer — same as the x64 static
           # lib; the shared libs are not built on ARM64. no_test: the cross-built exe
           # cannot run on the x64 host. Build validated by windows-arm64-clang-cl.yml.
-          - os: windows-latest
+          # Pinned to windows-2022, the image that gate runs on: windows-latest now
+          # ships the VS 18 STL (MSVC 14.52), which rejects the preinstalled LLVM 20
+          # clang-cl with STL1000 "expected Clang 22 or newer" (v4.7.0 run 46526919679).
+          - os: windows-2022
             name: win-arm64
             ext: zip
             generator: Ninja
