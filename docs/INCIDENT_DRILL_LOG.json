@@ -1,10 +1,10 @@
 {
-  "timestamp": "2026-11-30T19:21:58.783770+00:00",
-  "commit": "d07af9487f7d77065184dd8faaf49bc9e0e9e830",
+  "timestamp": "2026-12-01T23:04:40.556242+00:00",
+  "commit": "0d60502a91f4fd7f78f3937b9722650fc7fefaf1",
   "overall_pass": true,
   "drills_total": 3,
   "drills_passed": 3,
-  "drill_response_time_seconds": 3.77,
+  "drill_response_time_seconds": 0.52,
   "injections": [
     {
       "drill": "key_compromise",
@@ -36,7 +36,7 @@
       "injected_fault": "known-weak / out-of-range private keys (zero, n, n+1, all-ones)",
       "detection_gate": "ufsecp pubkey() ABI boundary (strict scalar parse)",
       "detected": true,
-      "elapsed_seconds": 3.6,
+      "elapsed_seconds": 0.47,
       "weak_keys_tested": 4,
       "results": [
         {
@@ -75,7 +75,7 @@
       "injected_fault": "CMakeLists.txt with no cmake_minimum_required (unpinned toolchain)",
       "detection_gate": "supply_chain_gate.check_build_input_pinning",
       "detected": true,
-      "elapsed_seconds": 0.13,
+      "elapsed_seconds": 0.01,
       "issues": []
     }
   ]
