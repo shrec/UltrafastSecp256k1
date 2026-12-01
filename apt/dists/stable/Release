@@ -5,14 +5,14 @@ Codename: stable
 Architectures: amd64 arm64
 Components: main
 Description: UltrafastSecp256k1 APT Repository
-Date: Mon, 30 Nov 2026 22:43:21 +0000
+Date: Tue, 01 Dec 2026 02:22:38 +0000
 MD5Sum:
- c27b5463594137b3a36645b66c7c6a17 417 main/binary-amd64/Packages.gz
- e90097822892f1f7996f1390cbc0449c 558 main/binary-amd64/Packages
- 727d3a07e0fd8158ba708e6a0241c0f5 416 main/binary-arm64/Packages.gz
- 0940d4b0c71c0b646d1d1cf3fa1e0f06 558 main/binary-arm64/Packages
+ 1b8b5d113c99b73fa370679bc84e590e 415 main/binary-amd64/Packages.gz
+ aa2920345b1f18a93402eab0841f3181 558 main/binary-amd64/Packages
+ 986b9e4c38ada4850711d6ed15d528d3 417 main/binary-arm64/Packages.gz
+ 4030a79fbb38be5c4a8fcd759a0b0fc3 558 main/binary-arm64/Packages
 SHA256:
- a25ec92600fbe087bfe8f1ec335657f8ccb0cbe300a5a98f25285502d6e6b561 417 main/binary-amd64/Packages.gz
- d111b130ea63d4e5060c95603335e676e570d899f072087e4181fc903b7a5872 558 main/binary-amd64/Packages
- cfb6bfa4184708bcb7ce3e2e92c70c4c48dd3bbafff29d7ee00e34378c8e81b2 416 main/binary-arm64/Packages.gz
- 782e52f9cbf4a216a75af3f340009c38143a9c5b51602882f309aa2877216804 558 main/binary-arm64/Packages
+ 867cd0c469224a42b96f86d0608cfc6ef6463f6f01307fd2427f9cd8164ee866 415 main/binary-amd64/Packages.gz
+ bd7ef69fabbcfe6828f3cb595937efb95d5c912c1031b51108747cc1a03c5f8c 558 main/binary-amd64/Packages
+ a1b71dc360e5d496e8dd76f25bb556b3270a0e283a2a60d4f37902492e67d5b2 417 main/binary-arm64/Packages.gz
+ 3d54381c5d03f89ea9c9d3d7114bb2874f319eb98f08ff89b7e6e89b1da8264b 558 main/binary-arm64/Packages
