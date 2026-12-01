@@ -158,7 +158,7 @@ jobs:
       - name: Upload SARIF to GitHub Code Scanning
         if: always() && github.event_name != 'pull_request'
         id: sarif_upload
-        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: out/audit-output/audit_report.sarif
           category: audit-runner
@@ -305,7 +305,7 @@ jobs:
       - name: Upload SARIF to GitHub Code Scanning
         if: always() && github.event_name != 'pull_request'
         id: sarif_upload
-        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: out/audit-output/audit_report.sarif
           category: audit-runner-clang
@@ -439,7 +439,7 @@ jobs:
         # block the report job. Surface outcome in the next step.
         if: always() && github.event_name != 'pull_request'
         id: sarif_upload
-        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: out/audit-output/audit_report.sarif
           category: audit-runner-msvc
