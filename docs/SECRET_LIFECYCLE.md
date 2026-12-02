@@ -1,6 +1,27 @@
 # Secret Lifecycle Review
 
-**Last updated**: 2026-11-04 | **Version**: 4.7.0
+**Last updated**: 2026-12-02 | **Version**: 4.7.0
+
+### 2026-12-02 - BIP-374 DLEQ prove: secret lifecycle
+
+The `src/cpu/src/ufsecp_impl.cpp` change adds one include, the C ABI unit
+`impl/ufsecp_bip374.cpp`, which wraps the new `src/cpu/src/bip374.cpp`.
+`ufsecp_bip374_dleq_prove` takes the secret scalar `a`:
+
+- **C ABI.** `proof_out` is zeroed before any check. The strictly parsed
+  scalar (`a_check`), the byte copy of `a`, the copy of `aux_rand` and the local
+  proof buffer each sit under a `SecureEraseGuard`, so they are erased on every
+  return path, including every error return.
+- **Engine (`GenerateProof`).** Every secret derived inside it lives in one
+  `SecretState` whose destructor calls `secure_erase` on each field: `a`, the
+  nonce `k`, `e*a`, `s`, the aux hash, `t = bytes(a) XOR aux_hash`, the nonce
+  hash output, the serialised `s` and the SHA-256 context that absorbed `t`. The
+  local proof copy is erased after it is copied out or when self-verification
+  fails.
+- **Not secret.** `A`, `C`, `R1 = k*G` and `R2 = k*B` are public: `A` and `C`
+  are part of the statement, and `R1`/`R2` can be recomputed from the proof.
+
+`ufsecp_bip374_dleq_verify` takes only public inputs and holds no secret.
 
 ### 2026-11-04 - BCH 2019 Schnorr verification (issue #466): no secret enters the new code
 

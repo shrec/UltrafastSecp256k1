@@ -2,6 +2,32 @@
 
 **UltrafastSecp256k1 v4.7.0** -- FAST / CT Dual-Layer Architecture (CPU + GPU)
 
+### 2026-12-02 - BIP-374 DLEQ proofs in the C++ API and the C ABI
+
+`secp256k1::bip374::GenerateProof` / `VerifyProof`
+(`src/cpu/include/secp256k1/bip374.hpp`, `src/cpu/src/bip374.cpp`) and the C ABI
+`ufsecp_bip374_dleq_prove` / `ufsecp_bip374_dleq_verify` implement BIP-374
+byte-exactly, with the BIP0374/aux, /nonce and /challenge tags. They are
+separate from the engine `zk::dleq_*` proofs.
+
+**Claim (secret path, prove):** the secret `a` is parsed strictly (zero or
+`>= n` rejected, never reduced). Every multiplication by `a` or by the nonce
+`k` goes through `ct::generator_mul` / `ct::scalar_mul`, and `s = k + e*a`
+uses CT scalar operations. `B` and `G` are rejected unless they are on the
+curve before any multiplication by `a`, so an off-curve point handed to the C++
+API cannot turn `C = a*B` into an invalid-curve oracle. Every secret copy is
+erased on every return path, and the C ABI output is zero on every failure.
+
+**Claim (verify):** every input is public, so verification is variable-time
+by design (CT-VERIFY). It rejects off-curve or infinite `A`, `B`, `C` or `G`
+and `e` or `s` `>= n`.
+
+Validation: `audit/test_bip374_dleq_vectors.cpp` (module `bip374_dleq_vectors`,
+advisory=false), every row of the official
+`test_vectors_generate_proof.csv` and `test_vectors_verify_proof.csv` through
+both APIs plus the negative fixtures. Hostile-caller contract:
+`docs/FFI_HOSTILE_CALLER.md` (2026-12-02 entry).
+
 ### 2026-11-04 - BCH 2019 Schnorr batch verification on the GPU (issue #466)
 
 `ufsecp_gpu_bch_schnorr_verify_batch` (`include/ufsecp/ufsecp_gpu.h`) runs the

@@ -1,6 +1,32 @@
 # FFI Hostile-Caller Coverage
 
-**Last updated**: 2026-11-02 | **Version**: 4.7.0
+**Last updated**: 2026-12-02 | **Version**: 4.7.0
+
+### 2026-12-02 - `ufsecp_bip374_dleq_prove` / `ufsecp_bip374_dleq_verify` hostile-caller contract (paired with `include/ufsecp/ufsecp.h`)
+
+Two new stable functions implement BIP-374 DLEQ proofs
+(`src/cpu/src/impl/ufsecp_bip374.cpp`, engine `src/cpu/src/bip374.cpp`). They
+are separate from, and wire-incompatible with, `ufsecp_zk_dleq_*`.
+
+- **prove** (secret-bearing: `secret_a`). `proof_out` is zeroed first whenever
+  it is non-NULL, so every failure leaves 64 zero bytes. NULL `ctx`,
+  `secret_a`, `B33`, `aux_rand`, `G33` or `proof_out` -> `UFSECP_ERR_NULL_ARG`.
+  `secret_a` is parsed strictly: zero or `>= n` -> `UFSECP_ERR_BAD_KEY`, never
+  reduced. A `B33` or `G33` that is not a valid compressed curve point ->
+  `UFSECP_ERR_BAD_PUBKEY`. `msg32` may be NULL (no message). A failed
+  generation (nonce zero, failed self-verification) -> `UFSECP_ERR_INTERNAL`
+  with the output still zero. The parsed scalar, the byte copies of `a` and
+  `aux_rand` and the local proof are erased by RAII guards on every return path.
+- **verify** (public inputs only, variable-time). NULL `ctx`, `A33`, `B33`,
+  `C33`, `proof` or `G33` -> `UFSECP_ERR_NULL_ARG`. An invalid point ->
+  `UFSECP_ERR_BAD_PUBKEY`. `e` or `s` `>= n` -> `UFSECP_ERR_BAD_INPUT`. A proof
+  that does not verify -> `UFSECP_ERR_VERIFY_FAIL`.
+
+Coverage: `audit/test_bip374_dleq_vectors.cpp` (module `bip374_dleq_vectors`)
+runs every official CSV row through the C++ API and the C ABI, plus negative
+fixtures (`a = 0` and `a >= n` through the C ABI with the zeroed
+output checked, infinity and off-curve points, flipped `e`/`s`, wrong `m`,
+swapped `B`/`C`).
 
 ### 2026-11-02 - MuSig2 session blob and key_agg input: caller contract stated (doc-only, paired with `include/ufsecp/ufsecp.h`)
 
