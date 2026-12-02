@@ -2,6 +2,38 @@
 
 **UltrafastSecp256k1 v4.7.0** -- FAST / CT Dual-Layer Architecture (CPU + GPU)
 
+### 2026-12-02 - BIP-340 half-aggregation (DRAFT spec) in the C++ API and the C ABI
+
+`secp256k1::halfagg::Aggregate` / `IncAggregate` / `VerifyAggregate`
+(`src/cpu/include/secp256k1/halfagg.hpp`, `src/cpu/src/halfagg.cpp`) and the C
+ABI `ufsecp_schnorr_halfagg_aggregate` / `_inc_aggregate` / `_verify`
+implement "Half-Aggregation of BIP 340 Signatures". That specification is a
+**DRAFT** (BlockstreamResearch/cross-input-aggregation, commit
+`e44d77807fd9c2ed0f5c3cfb327a692a48056380`). Its accept and reject rules, the
+`HalfAgg/randomizer` tag, the encoding and the 2^16 - 1 signature limit come
+from that commit and will follow the spec if it changes.
+
+**Claim (variable-time by design):** every input (keys, messages, signatures,
+aggregate signatures) is public. The three functions take no secret and are
+variable-time by design (CT-VERIFY). They use no `ct::` primitive. VerifyAggregate
+checks `s*G == sum z_i*(R_i + e_i*P_i)` with one multi-scalar multiplication
+(`secp256k1::msm`). It rejects public keys and `r_i` values that are `>= p` or
+not on the curve, and it rejects `s >= n`. The C++ API takes only byte
+encodings and no `Point` objects, so an off-curve point cannot enter it.
+
+**Non-claim (spec semantics):** Aggregate / IncAggregate do not verify their
+input signatures. An aggregate that VerifyAggregate accepts proves that the
+whole set verifies as an aggregate. It does not prove that each input
+signature was valid on its own; the spec's "strange" case is reproduced in the
+tests. Callers that need per-signature validity must verify each signature
+first.
+
+Validation: `audit/test_schnorr_halfagg_vectors.cpp` (module
+`schnorr_halfagg_vectors`, advisory=false) covers every vector and assertion of
+`hacspec-halfagg/tests/tests.rs` through both APIs, the negative fixtures, and
+seeded property checks. Hostile-caller contract: `docs/FFI_HOSTILE_CALLER.md`
+(2026-12-02 half-aggregation entry).
+
 ### 2026-12-02 - BIP-374 DLEQ proofs in the C++ API and the C ABI
 
 `secp256k1::bip374::GenerateProof` / `VerifyProof`

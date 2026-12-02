@@ -2,6 +2,18 @@
 
 **Last updated**: 2026-12-02 | **Version**: 4.7.0
 
+### 2026-12-02 - BIP-340 half-aggregation (DRAFT spec): no secret enters the new code
+
+The `src/cpu/src/ufsecp_impl.cpp` change adds one header include
+(`secp256k1/halfagg.hpp`) and the C ABI unit `impl/ufsecp_halfagg.cpp`, which
+wraps the new `src/cpu/src/halfagg.cpp`. `ufsecp_schnorr_halfagg_aggregate`,
+`_inc_aggregate` and `_verify` take only public data: x-only public keys,
+messages, BIP-340 signatures and aggregate signatures. No private key, nonce or
+other secret is parsed, derived, copied, retained or released by this code, so
+no secret lifecycle changes. The temporary copies of the public inputs, the
+randomizers `z_i` and the MSM terms are ordinary heap/stack data and are not
+erased; that is correct, because none of them is secret.
+
 ### 2026-12-02 - BIP-374 DLEQ prove: secret lifecycle
 
 The `src/cpu/src/ufsecp_impl.cpp` change adds one include, the C ABI unit

@@ -2,6 +2,55 @@
 
 **Last updated**: 2026-12-02 | **Version**: 4.7.0
 
+### 2026-12-02 - `ufsecp_schnorr_halfagg_aggregate` / `_inc_aggregate` / `_verify` hostile-caller contract (paired with `include/ufsecp/ufsecp.h`)
+
+Three new stable functions implement half-aggregation of BIP-340 signatures
+per the DRAFT spec (BlockstreamResearch/cross-input-aggregation
+`half-aggregation.mediawiki` at commit
+`e44d77807fd9c2ed0f5c3cfb327a692a48056380`); C ABI unit
+`src/cpu/src/impl/ufsecp_halfagg.cpp`, engine `src/cpu/src/halfagg.cpp`. Every
+input is public; none of them takes a secret. Rows are packed: `pms` rows are
+128 bytes (pubkey32 | msg32 | sig64), `pm` rows are 64 bytes (pubkey32 | msg32).
+
+- **Zeroed output (aggregate / inc_aggregate).** `*aggsig_out_len` is the
+  capacity on input. On every failure where `aggsig_out` and `aggsig_out_len`
+  are both non-NULL, the whole capacity is zeroed and `*aggsig_out_len` is set
+  to 0. This includes NULL `ctx`. With `aggsig_out_len` NULL the capacity is
+  unknown and the buffer is left untouched. The result is built in a private
+  buffer, so `aggsig_out` may alias `aggsig`.
+- **NULL arguments.** NULL `ctx`, `aggsig_out` or `aggsig_out_len` ->
+  `UFSECP_ERR_NULL_ARG`. A NULL data pointer with a nonzero count or length
+  (`pms`, `pm_aggd`, `pms_to_agg`, `aggsig`) -> `UFSECP_ERR_NULL_ARG`. A count
+  of zero is valid for every function, and its pointer may then be NULL. The
+  spec's empty aggregate is 32 zero bytes.
+- **Counts.** A total above `UFSECP_HALFAGG_MAX_SIGS` (65535) ->
+  `UFSECP_ERR_BAD_INPUT`. For inc_aggregate the total is `n_aggd + n_to_agg`,
+  and the check cannot wrap (`SIZE_MAX + 2` is rejected). Counts are checked
+  before any size is computed and before any input is read, so an over-limit
+  call never dereferences its arrays.
+- **Buffer lengths.** For inc_aggregate, `aggsig_len != 32 * (n_aggd + 1)` ->
+  `UFSECP_ERR_BAD_SIG`; for verify, `aggsig_len != 32 * (n + 1)` ->
+  `UFSECP_ERR_BAD_SIG`. An output capacity below `32 * (total + 1)` ->
+  `UFSECP_ERR_BUF_TOO_SMALL`, with the output zeroed.
+- **Bad encodings (verify).**
+  - A public key that is `>= p` or not on the curve -> `UFSECP_ERR_BAD_PUBKEY`.
+  - An `r_i` that is `>= p` or not the x-coordinate of a curve point ->
+    `UFSECP_ERR_BAD_SIG`.
+  - `s >= n` -> `UFSECP_ERR_BAD_SIG`.
+  - Well-formed inputs whose aggregate equation fails -> `UFSECP_ERR_VERIFY_FAIL`.
+- **Aggregation does not validate signatures.** This follows the spec:
+  aggregate and inc_aggregate copy `r` unchecked and reduce `s` mod n. An
+  invalid input signature therefore yields an aggregate that verify rejects
+  (or, in the spec's constructed "strange" case, accepts). Callers that need
+  each signature to be valid must verify each one first.
+
+Coverage: `audit/test_schnorr_halfagg_vectors.cpp` (module
+`schnorr_halfagg_vectors`) runs every `tests.rs` vector and assertion through
+the C++ API and the C ABI. It also checks NULL arguments for every pointer, the
+output zeroing on each error path, an off-by-one capacity, over-limit and
+wrapping counts, off-curve and `>= p` keys and `r`, `s >= n`, mismatched
+lengths, in-place inc_aggregate, and C++ vs ABI parity.
+
 ### 2026-12-02 - `ufsecp_bip374_dleq_prove` / `ufsecp_bip374_dleq_verify` hostile-caller contract (paired with `include/ufsecp/ufsecp.h`)
 
 Two new stable functions implement BIP-374 DLEQ proofs

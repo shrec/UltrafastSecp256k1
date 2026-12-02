@@ -1848,6 +1848,13 @@ def populate_edges(cur: sqlite3.Cursor):
             'src/cpu/src/bip374.cpp',
             'src/cpu/src/impl/ufsecp_bip374.cpp',
         ],
+        # Schnorr half-aggregation (DRAFT spec @e44d7780): tests.rs vectors and
+        # assertions through the C++ engine and the C ABI wrapper, plus
+        # negative fixtures and seeded property checks
+        'schnorr_halfagg_vectors': [
+            'src/cpu/src/halfagg.cpp',
+            'src/cpu/src/impl/ufsecp_halfagg.cpp',
+        ],
     }
     for test, files in test_coverage.items():
         for f in files:
@@ -2276,6 +2283,10 @@ def populate_abi_routing(cur: sqlite3.Cursor):
         # BIP-374 DLEQ (spec-exact): prove is CT in a and k; verify is public
         ('ufsecp_bip374_dleq_prove', 'bip374::GenerateProof(a)', 'ct', 0),
         ('ufsecp_bip374_dleq_verify', 'bip374::VerifyProof(proof)', 'fast', 0),
+        # Schnorr half-aggregation (DRAFT spec): every input public, variable-time
+        ('ufsecp_schnorr_halfagg_aggregate', 'halfagg::Aggregate(pms)', 'fast', 0),
+        ('ufsecp_schnorr_halfagg_inc_aggregate', 'halfagg::IncAggregate(aggsig, pm, pms)', 'fast', 0),
+        ('ufsecp_schnorr_halfagg_verify', 'halfagg::VerifyAggregate(aggsig, pm)', 'fast', 0),
         # Wallet / Coins
         ('ufsecp_coin_address', 'coin_address(coin, pubkey)', 'fast', 0),
         ('ufsecp_coin_address_validate', 'coin_address_validate(coin, addr)', 'fast', 0),

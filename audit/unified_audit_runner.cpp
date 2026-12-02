@@ -81,6 +81,9 @@
 #ifndef SECP256K1_HAS_WALLET
 #define SECP256K1_HAS_WALLET 0
 #endif
+#ifndef SECP256K1_HAS_PIPPENGER
+#define SECP256K1_HAS_PIPPENGER 0
+#endif
 
 // Audit framework version (bump when report schema changes)
 static constexpr const char* AUDIT_FRAMEWORK_VERSION = "2.0.0";
@@ -148,6 +151,7 @@ int test_musig2_frost_advanced_run();
 int test_frost_kat_run();
 int test_musig2_bip327_vectors_run();
 int test_bip374_dleq_vectors_run();   // BIP-374 DLEQ official vectors (ZK module)
+int test_schnorr_halfagg_vectors_run();   // Schnorr half-aggregation DRAFT-spec vectors (Pippenger module)
 
 // ============================================================================
 // Forward declarations -- Cross-ABI / FFI round-trip tests
@@ -951,6 +955,12 @@ static const AuditModule ALL_MODULES[] = {
     // (bitcoin/bips@8455d73d) via C++ and C ABI + fail-closed negative fixtures.
     { "bip374_dleq_vectors", "BIP-374 DLEQ official vectors (C++ + C ABI) and negative fixtures", "standard_vectors", test_bip374_dleq_vectors_run, false },
 #endif // SECP256K1_HAS_ZK
+#if SECP256K1_HAS_PIPPENGER
+    // advisory=false: CPU-only. Every tests.rs vector and assertion of the
+    // DRAFT half-aggregation spec (BlockstreamResearch/cross-input-aggregation
+    // @e44d7780) via C++ and C ABI + negative fixtures + property checks.
+    { "schnorr_halfagg_vectors", "Schnorr half-aggregation DRAFT-spec vectors (C++ + C ABI) and negative fixtures", "standard_vectors", test_schnorr_halfagg_vectors_run, false },
+#endif // SECP256K1_HAS_PIPPENGER
 
     // ===================================================================
     // Section 5: Fuzzing & Adversarial Attack Resilience

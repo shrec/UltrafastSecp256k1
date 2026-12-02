@@ -1669,6 +1669,51 @@ state and its output are erased on every return path. C ABI:
 
 ---
 
+### BIP-340 Half-Aggregation (`secp256k1/halfagg.hpp`) — DRAFT spec
+
+Non-interactive half-aggregation of BIP-340 signatures as specified by the
+**DRAFT** "Half-Aggregation of BIP 340 Signatures"
+(BlockstreamResearch/cross-input-aggregation, `half-aggregation.mediawiki` and
+`hacspec-halfagg/src/halfagg.rs` at commit
+`e44d77807fd9c2ed0f5c3cfb327a692a48056380`). The spec is a draft and may change.
+The aggregate is `r_0 || ... || r_{u-1} || bytes(s)` with `s = sum z_i*s_i`,
+`z_0 = 1` and `z_i = int(hash_{HalfAgg/randomizer}(r_0||pk_0||m_0||...||r_i||pk_i||m_i)) mod n`.
+At most `kMaxSignatures` (2^16 - 1) signatures. Built with `SECP256K1_BUILD_PIPPENGER`.
+
+```cpp
+namespace secp256k1::halfagg {
+inline constexpr std::size_t kMaxSignatures = 0xffff;
+using AggSig = std::vector<std::uint8_t>;
+struct PubkeyMsg    { Bytes32 pubkey; Bytes32 msg; };
+struct PubkeyMsgSig { Bytes32 pubkey; Bytes32 msg; Signature64 sig; };
+enum class Error : int { kOk, kInvalidPublicKey, kInvalidSignature,
+                         kAggSigTooBig, kMalformedSignature };
+
+Error Aggregate(const std::vector<PubkeyMsgSig>& pms, AggSig& aggsig_out);
+Error IncAggregate(const AggSig& aggsig, const std::vector<PubkeyMsg>& pm_aggd,
+                   const std::vector<PubkeyMsgSig>& pms_to_agg, AggSig& aggsig_out);
+Error VerifyAggregateEx(const AggSig& aggsig, const std::vector<PubkeyMsg>& pm_aggd,
+                        VerifyDetail* detail = nullptr);
+bool  VerifyAggregate(const AggSig& aggsig, const std::vector<PubkeyMsg>& pm_aggd);
+}
+```
+
+- `Aggregate` / `IncAggregate` fail only with `kAggSigTooBig` (more than
+  2^16 - 1 signatures in total) or, for `IncAggregate`, `kMalformedSignature`
+  (`aggsig.size() != 32 * (pm_aggd.size() + 1)`). They do **not** verify the
+  input signatures: `r` is copied unchecked and `s` is reduced mod n, as in the
+  spec. On failure the output is cleared.
+- `VerifyAggregateEx` returns `kAggSigTooBig`, `kInvalidSignature` (wrong
+  length, bad `r_i`, `s >= n`, or the equation fails; `detail->equation_failed`
+  separates the last case) or `kInvalidPublicKey` (`detail->index` names it).
+- The API takes byte encodings only and no `Point` objects; every point is
+  decoded by `lift_x`, which rejects `x >= p` and non-curve x.
+- Variable-time: every input is public and no `ct::` primitive is used. The
+  check `s*G == sum z_i*R_i + (z_i*e_i)*P_i` is one multi-scalar multiplication
+  through `secp256k1::msm()`. C ABI: [`ufsecp_schnorr_halfagg_*`](#c-abi-halfagg).
+
+---
+
 ### Bulletproof Range Proof
 
 Proves committed value is in [0, 2^64) without revealing the value. Based on
@@ -2607,6 +2652,43 @@ Entropy sizes: 16 (12 words), 20 (15), 24 (18), 28 (21), 32 (24 words). Pass `en
 | `ufsecp_ecdsa_batch_verify_mt` | `(ctx, entries, n, max_threads) -> error_t` | Same as `ufsecp_ecdsa_batch_verify` but verifies across CPU threads (engine-owned parallelism). `max_threads`: 0 = auto (`hardware_concurrency`, no arbitrary upper cap), 1 = serial. Result identical to serial for any thread count (verify is variable-time over public data) |
 | `ufsecp_schnorr_batch_identify_invalid` | `(ctx, entries, n, invalid_out, invalid_count*) -> error_t` | Find indices of invalid Schnorr sigs |
 | `ufsecp_ecdsa_batch_identify_invalid` | `(ctx, entries, n, invalid_out, invalid_count*) -> error_t` | Find indices of invalid ECDSA sigs |
+
+<a id="c-abi-halfagg"></a>
+#### Schnorr Half-Aggregation (DRAFT spec)
+
+Half-aggregation of BIP-340 signatures. The specification is a **DRAFT**:
+"Half-Aggregation of BIP 340 Signatures", BlockstreamResearch/cross-input-aggregation
+`half-aggregation.mediawiki` at commit `e44d77807fd9c2ed0f5c3cfb327a692a48056380`.
+The encoding and rules here follow that commit and may change with the spec.
+An aggregate of `n` signatures is `32 * (n + 1)` bytes: `r_0 || ... || r_{n-1} || s`.
+Rows: `pms` = 32 x-only pubkey + 32 msg + 64 sig (`UFSECP_HALFAGG_PMS_ENTRY_LEN`,
+128); `pm` = 32 x-only pubkey + 32 msg (`UFSECP_HALFAGG_PM_ENTRY_LEN`, 64). Limit:
+`UFSECP_HALFAGG_MAX_SIGS` (65535) signatures in total. Variable-time (public
+inputs). Built with `SECP256K1_BUILD_PIPPENGER`.
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `ufsecp_schnorr_halfagg_aggregate` | `(ctx, pms, n, aggsig_out, aggsig_out_len*) -> error_t` | Aggregate(pms). `*aggsig_out_len`: capacity in, `32 * (n + 1)` out |
+| `ufsecp_schnorr_halfagg_inc_aggregate` | `(ctx, aggsig, aggsig_len, pm_aggd, n_aggd, pms_to_agg, n_to_agg, aggsig_out, aggsig_out_len*) -> error_t` | IncAggregate: add `n_to_agg` signatures to an aggregate of `n_aggd`. `aggsig_out` may alias `aggsig` |
+| `ufsecp_schnorr_halfagg_verify` | `(ctx, aggsig, aggsig_len, pm_aggd, n) -> error_t` | VerifyAggregate(aggsig, pm_aggd) |
+
+- Aggregation does **not** verify the input signatures (spec semantics). Verify
+  each signature with `ufsecp_schnorr_verify` first if per-signature validity
+  is required.
+- Count 0 is valid everywhere (the empty aggregate is 32 zero bytes), and the
+  matching data pointer may then be NULL.
+- Errors: `UFSECP_ERR_NULL_ARG` (NULL `ctx` / output / output length, or a NULL
+  data pointer with a nonzero count or length); `UFSECP_ERR_BAD_INPUT` (more than
+  65535 signatures); `UFSECP_ERR_BAD_SIG` (aggregate length is not
+  `32 * (count + 1)`, an `r_i` that is not a curve x-coordinate, or `s >= n`);
+  `UFSECP_ERR_BAD_PUBKEY` (a public key that is `>= p` or not on the curve);
+  `UFSECP_ERR_BUF_TOO_SMALL` (output capacity too small); `UFSECP_ERR_VERIFY_FAIL`
+  (well-formed but the aggregate equation does not hold).
+- On every aggregate / inc_aggregate failure with non-NULL `aggsig_out` and
+  `aggsig_out_len`, the whole output capacity is zeroed and `*aggsig_out_len` is 0.
+- Evidence: CAAS module `schnorr_halfagg_vectors`
+  (`audit/test_schnorr_halfagg_vectors.cpp`). It runs every vector and
+  assertion of `hacspec-halfagg/tests/tests.rs` through this ABI and the C++ API.
 
 The C++ engine also provides `secp256k1::schnorr_batch_verify_mt(entries, n, max_threads)`,
 the multi-threaded twin of `ecdsa_batch_verify_mt` (same chunked design, `0`=auto/`1`=serial,

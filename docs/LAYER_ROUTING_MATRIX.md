@@ -119,6 +119,9 @@ No secret data flows through them.
 | `ufsecp_pedersen_switch_commit` | `switch_commit(v, r)` | Public commitment |
 | `ufsecp_zk_dleq_verify` | `dleq_verify(proof)` | Public verify |
 | `ufsecp_bip374_dleq_verify` | `bip374::VerifyProof(proof)` | Public verify (BIP-374) |
+| `ufsecp_schnorr_halfagg_aggregate` | `halfagg::Aggregate(pms)` | Public half-aggregation (DRAFT spec) |
+| `ufsecp_schnorr_halfagg_inc_aggregate` | `halfagg::IncAggregate(aggsig, pm, pms)` | Public half-aggregation (DRAFT spec) |
+| `ufsecp_schnorr_halfagg_verify` | `halfagg::VerifyAggregate(aggsig, pm)` | Public verify, one MSM (DRAFT spec) |
 | `ufsecp_zk_knowledge_verify` | `verify_knowledge(proof, P)` | Public verify |
 | `ufsecp_zk_range_proof_verify` | `verify_range_proof` | Public verify |
 | `ufsecp_taproot_output_key` | `taproot_output_key(xpub, merkle)` | Public key |

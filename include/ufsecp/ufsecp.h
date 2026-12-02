@@ -837,6 +837,70 @@ UFSECP_API ufsecp_error_t ufsecp_schnorr_batch_verify(
     ufsecp_ctx* ctx,
     const uint8_t* entries, size_t n);
 
+/* -- Schnorr half-aggregation (DRAFT spec) ----------------------------------
+ * Non-interactive half-aggregation of BIP-340 signatures as specified by the
+ * DRAFT "Half-Aggregation of BIP 340 Signatures" (BlockstreamResearch/
+ * cross-input-aggregation, half-aggregation.mediawiki, commit e44d7780...;
+ * e44d77807fd9c2ed0f5c3cfb327a692a48056380). The spec may still change.
+ * An aggregate of n signatures is 32 * (n + 1) bytes: r_0 || ... || r_{n-1} || s.
+ * Input rows are packed back to back:
+ *   pms row : [32-byte x-only pubkey | 32-byte msg | 64-byte sig] = 128 bytes
+ *   pm row  : [32-byte x-only pubkey | 32-byte msg]               =  64 bytes
+ * Every input is public; these functions are variable-time.
+ * Count zero is valid everywhere (the spec's empty aggregate is 32 zero bytes)
+ * and the matching data pointer may then be NULL.
+ * Aggregation does NOT verify the input signatures (spec semantics): verify
+ * each signature with ufsecp_schnorr_verify first if that is required.
+ * Output contract (aggregate / inc_aggregate): *aggsig_out_len is the
+ * capacity of aggsig_out on input and the written length on success; on
+ * EVERY failure with aggsig_out and aggsig_out_len non-NULL, all capacity
+ * bytes of aggsig_out are zeroed and *aggsig_out_len is set to 0.
+ * Built with SECP256K1_BUILD_PIPPENGER (like ufsecp_schnorr_batch_verify). */
+#define UFSECP_HALFAGG_MAX_SIGS       65535  /**< spec limit: n < 2^16 */
+#define UFSECP_HALFAGG_PMS_ENTRY_LEN  128    /**< pubkey32 | msg32 | sig64 */
+#define UFSECP_HALFAGG_PM_ENTRY_LEN   64     /**< pubkey32 | msg32 */
+
+/** Aggregate(pms): half-aggregate n BIP-340 signatures.
+ *  @return UFSECP_OK on success (*aggsig_out_len = 32 * (n + 1));
+ *          UFSECP_ERR_NULL_ARG if ctx, aggsig_out or aggsig_out_len is NULL,
+ *            or pms is NULL while n > 0;
+ *          UFSECP_ERR_BAD_INPUT if n > UFSECP_HALFAGG_MAX_SIGS;
+ *          UFSECP_ERR_BUF_TOO_SMALL if *aggsig_out_len < 32 * (n + 1). */
+UFSECP_API ufsecp_error_t ufsecp_schnorr_halfagg_aggregate(
+    ufsecp_ctx* ctx,
+    const uint8_t* pms, size_t n,
+    uint8_t* aggsig_out, size_t* aggsig_out_len);
+
+/** IncAggregate(aggsig, pm_aggd, pms_to_agg): add n_to_agg signatures to an
+ *  aggregate of n_aggd signatures. aggsig_out may alias aggsig.
+ *  @return UFSECP_OK on success (*aggsig_out_len = 32 * (n_aggd + n_to_agg + 1));
+ *          UFSECP_ERR_NULL_ARG if ctx, aggsig_out or aggsig_out_len is NULL, or
+ *            aggsig / pm_aggd / pms_to_agg is NULL with a nonzero length/count;
+ *          UFSECP_ERR_BAD_INPUT if n_aggd + n_to_agg > UFSECP_HALFAGG_MAX_SIGS;
+ *          UFSECP_ERR_BAD_SIG if aggsig_len != 32 * (n_aggd + 1);
+ *          UFSECP_ERR_BUF_TOO_SMALL if the output capacity is too small. */
+UFSECP_API ufsecp_error_t ufsecp_schnorr_halfagg_inc_aggregate(
+    ufsecp_ctx* ctx,
+    const uint8_t* aggsig, size_t aggsig_len,
+    const uint8_t* pm_aggd, size_t n_aggd,
+    const uint8_t* pms_to_agg, size_t n_to_agg,
+    uint8_t* aggsig_out, size_t* aggsig_out_len);
+
+/** VerifyAggregate(aggsig, pm_aggd): verify an aggregate of n signatures.
+ *  @return UFSECP_OK if valid;
+ *          UFSECP_ERR_NULL_ARG if ctx is NULL, or aggsig / pm_aggd is NULL
+ *            with a nonzero length/count;
+ *          UFSECP_ERR_BAD_INPUT if n > UFSECP_HALFAGG_MAX_SIGS;
+ *          UFSECP_ERR_BAD_SIG if aggsig_len != 32 * (n + 1), an r_i is not the
+ *            x-coordinate of a curve point (or >= p), or s >= n;
+ *          UFSECP_ERR_BAD_PUBKEY if a public key is >= p or not on the curve;
+ *          UFSECP_ERR_VERIFY_FAIL if every encoding is valid but the
+ *            aggregate equation does not hold. */
+UFSECP_API ufsecp_error_t ufsecp_schnorr_halfagg_verify(
+    ufsecp_ctx* ctx,
+    const uint8_t* aggsig, size_t aggsig_len,
+    const uint8_t* pm_aggd, size_t n);
+
 /** ECDSA batch verify: verify N signatures in one call.
  *  Each entry: [32-byte msg | 33-byte pubkey | 64-byte sig] = 129 bytes.
  *  Returns UFSECP_OK if ALL valid. */

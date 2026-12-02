@@ -64,6 +64,10 @@ CANONICAL_TAGS = {
     "BIP0374/aux": "BIP-374",
     "BIP0374/nonce": "BIP-374",
     "BIP0374/challenge": "BIP-374",
+    # BIP-340 half-aggregation, DRAFT spec (BlockstreamResearch/
+    # cross-input-aggregation half-aggregation.mediawiki + hacspec-halfagg
+    # halfagg.rs HALFAGG_RANDOMIZER @e44d77807fd9c2ed0f5c3cfb327a692a48056380).
+    "HalfAgg/randomizer": "HalfAgg (draft)",
     # BIP-324 v2 transport (bitcoin/bips bip-0324 + libsecp256k1 ellswift)
     "bip324_ellswift_xonly_ecdh": "BIP-324",
     # Engine ZK (Bulletproofs / DLEQ — engine-internal Fiat-Shamir domain tags;

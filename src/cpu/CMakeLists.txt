@@ -181,12 +181,17 @@ if(SECP256K1_BUILD_PIPPENGER)
         src/ecmult_gen_comb.cpp  # Lim-Lee comb method for fast k*G
         src/batch_add_affine.cpp # Affine batch addition for sequential ECC search
         src/batch_verify.cpp     # Batch ECDSA/Schnorr verify — calls msm() at N>=96
+        src/halfagg.cpp          # BIP-340 half-aggregation (DRAFT spec) — VerifyAggregate is one msm()
     )
     # BCH Schnorr batch verify uses pippenger_msm_glv_short only when it is
     # built; without this define src/bch_schnorr.cpp verifies batches entry by
     # entry (same verdict).
     set_source_files_properties(src/bch_schnorr.cpp PROPERTIES
         COMPILE_DEFINITIONS SECP256K1_BCH_SCHNORR_HAS_MSM=1)
+    # Same pattern as the ZK/ECIES/BIP352/ADAPTOR/WALLET blocks. Directory-scoped:
+    # targets outside src/cpu (e.g. audit/unified_audit_runner) get
+    # SECP256K1_HAS_PIPPENGER from the generated secp256k1_features.h instead.
+    add_compile_definitions(SECP256K1_HAS_PIPPENGER=1)
     message(STATUS "Secp256k1: Pippenger/MSM module: ON")
 else()
     message(STATUS "Secp256k1: Pippenger/MSM module: OFF")

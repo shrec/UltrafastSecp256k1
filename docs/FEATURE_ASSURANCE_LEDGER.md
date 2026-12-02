@@ -2,7 +2,7 @@
 
 **Generated:** 2026-04-06
 **Scope:** All `UFSECP_API` exported functions + internal library capabilities
-**Total API functions:** 212
+**Total API functions:** 215
 
 ## Legend
 
@@ -240,7 +240,7 @@
 
 ---
 
-## 14. Batch Verification (4 functions)
+## 14. Batch Verification (7 functions)
 
 | Function | Unit Test | Fuzz | Adversarial | Differential | CT Path | GPU | Ext. Vectors | Zeroization |
 |----------|-----------|------|-------------|--------------|---------|-----|-------------|-------------|
@@ -248,8 +248,11 @@
 | `ufsecp_ecdsa_batch_verify` | Y | - | Y | - | N/A | Y (CUDA) | - | N/A |
 | `ufsecp_schnorr_batch_identify_invalid` | Y | - | Y | - | N/A | Y (CUDA) | - | N/A |
 | `ufsecp_ecdsa_batch_identify_invalid` | Y | - | Y | - | N/A | Y (CUDA) | - | N/A |
+| `ufsecp_schnorr_halfagg_aggregate` | Y | - | Y | - | N/A (public) | - | Y (halfagg tests.rs, DRAFT) | N/A |
+| `ufsecp_schnorr_halfagg_inc_aggregate` | Y | - | Y | - | N/A (public) | - | Y (halfagg tests.rs, DRAFT) | N/A |
+| `ufsecp_schnorr_halfagg_verify` | Y | - | Y | - | N/A (public) | - | Y (halfagg tests.rs, DRAFT) | N/A |
 
-**Test files:** `audit/test_adversarial_protocol.cpp`, `audit/test_batch_randomness.cpp`
+**Test files:** `audit/test_adversarial_protocol.cpp`, `audit/test_batch_randomness.cpp`, `audit/test_schnorr_halfagg_vectors.cpp` (half-aggregation, DRAFT spec @e44d7780: every tests.rs vector and assertion via C++ and C ABI; CPU only, no GPU path)
 **GPU:** CUDA batch verify kernels (`src/cuda/include/batch_verify.cuh`) -- parallel per-thread verification
 
 ### 14a. BCH 2019 Schnorr verification (3 functions, not BIP-340)

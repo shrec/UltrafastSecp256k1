@@ -100,6 +100,7 @@ Rejects: x >= p. Error: `ERR_BAD_PUBKEY`.
 | `ufsecp_schnorr_verify` | `pubkey_x[32]` |
 | `ufsecp_schnorr_batch_verify` | each `pubkey_x` |
 | `ufsecp_schnorr_batch_identify_invalid` | each `pubkey_x` |
+| `ufsecp_schnorr_halfagg_verify` | each 32-byte pubkey in `pm_aggd` (also rejects x not on the curve) |
 | `ufsecp_schnorr_adaptor_verify` | `pubkey_x[32]` |
 | `ufsecp_musig2_key_agg` | `pubkeys[n*32]` (x-only) |
 | `ufsecp_taproot_output_key` | `internal_key_x[32]` |
@@ -142,6 +143,7 @@ Validates: r (bytes 0-31) as field element (reject >= p), s (bytes 32-63) as sca
 | `ufsecp_schnorr_verify` | `sig64[64]` |
 | `ufsecp_schnorr_batch_verify` | each 64-byte sig |
 | `ufsecp_schnorr_batch_identify_invalid` | each 64-byte sig |
+| `ufsecp_schnorr_halfagg_verify` | `aggsig`: each 32-byte `r_i` (reject >= p or not on the curve) and the final `s` (reject >= n). Aggregate / inc_aggregate do not parse `r`/`s` strictly (DRAFT-spec semantics); a bad length is `ERR_BAD_SIG` |
 | `ufsecp_schnorr_adaptor_extract` | `sig64[64]` |
 
 ---

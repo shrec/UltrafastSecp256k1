@@ -8,6 +8,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Half-aggregation of BIP-340 Schnorr signatures (DRAFT spec).** Implements
+  "Half-Aggregation of BIP 340 Signatures" from
+  BlockstreamResearch/cross-input-aggregation. The specification is a
+  **DRAFT**; this follows commit `e44d77807fd9c2ed0f5c3cfb327a692a48056380` and
+  may change with the spec.
+  - C++: `secp256k1::halfagg::Aggregate`, `IncAggregate`, `VerifyAggregate` /
+    `VerifyAggregateEx` in `secp256k1/halfagg.hpp`. Inputs are byte encodings
+    only (no `Point` objects).
+  - C ABI: `ufsecp_schnorr_halfagg_aggregate`,
+    `ufsecp_schnorr_halfagg_inc_aggregate` and `ufsecp_schnorr_halfagg_verify`,
+    with `UFSECP_HALFAGG_MAX_SIGS` (65535), `UFSECP_HALFAGG_PMS_ENTRY_LEN` (128)
+    and `UFSECP_HALFAGG_PM_ENTRY_LEN` (64). The C ABI takes explicit counts and
+    buffer lengths and zeroes the output on every failure.
+  - Aggregate `r_0 || ... || r_{n-1} || s`, randomizers from the
+    `HalfAgg/randomizer` tagged hash with `z_0 = 1`. VerifyAggregate is one
+    multi-scalar multiplication through `secp256k1::msm()`.
+  - Aggregation does not verify the input signatures; that is spec
+    semantics. Verify each signature first if per-signature validity matters.
+  - Variable-time: every input is public. Built with the existing
+    `SECP256K1_BUILD_PIPPENGER` option, which carries `msm()`.
+  - Guarded by `schnorr_halfagg_vectors`. It runs every vector and assertion of
+    `hacspec-halfagg/tests/tests.rs` through both APIs, plus negative fixtures
+    and seeded property checks.
 - **BIP-374 DLEQ proofs (spec-exact).** This is the DLEQ used by BIP-375
   silent-payment PSBTs.
   - C++: `secp256k1::bip374::GenerateProof(a, B, r, G, m)` and

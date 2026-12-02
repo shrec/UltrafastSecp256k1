@@ -1639,6 +1639,27 @@ set_tests_properties(bip374_dleq_vectors PROPERTIES
     TIMEOUT 120 LABELS "audit;standard_vectors;zk;dleq;bip374")
 endif() # SECP256K1_BUILD_ZK
 
+if(SECP256K1_BUILD_PIPPENGER)
+# -- Schnorr half-aggregation (DRAFT spec, BlockstreamResearch/
+#    cross-input-aggregation @e44d7780): every tests.rs vector and assertion
+#    through the C++ API and the C ABI, plus negative fixtures (tamper,
+#    reorder, swapped keys, bad encodings, over-limit counts, empty aggregate,
+#    NULL args, C++ vs ABI parity) and seeded property checks.
+#    advisory=false, CPU-only. ----------------------------------------------
+add_executable(test_schnorr_halfagg_vectors_standalone
+    test_schnorr_halfagg_vectors.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/cpu/src/ufsecp_impl.cpp)
+audit_target_defaults(test_schnorr_halfagg_vectors_standalone)
+target_include_directories(test_schnorr_halfagg_vectors_standalone PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../include
+    ${CMAKE_BINARY_DIR}/include
+)
+target_compile_definitions(test_schnorr_halfagg_vectors_standalone PRIVATE STANDALONE_TEST UFSECP_BUILDING)
+add_test(NAME schnorr_halfagg_vectors COMMAND test_schnorr_halfagg_vectors_standalone)
+set_tests_properties(schnorr_halfagg_vectors PROPERTIES
+    TIMEOUT 120 LABELS "audit;standard_vectors;schnorr;halfagg")
+endif() # SECP256K1_BUILD_PIPPENGER
+
 # -- PoC: Foreign-field arithmetic — PLONK/SNARK secp256k1 constraints (eprint 2025/695) --
 add_executable(test_exploit_foreign_field_plonk_standalone
     test_exploit_foreign_field_plonk.cpp)
@@ -4250,6 +4271,8 @@ add_executable(unified_audit_runner
     $<$<BOOL:${SECP256K1_BUILD_FROST}>:test_musig2_bip327_vectors.cpp>
     # BIP-374 DLEQ official vectors + negative fixtures (ZK module; row guarded by SECP256K1_HAS_ZK)
     $<$<BOOL:${SECP256K1_BUILD_ZK}>:test_bip374_dleq_vectors.cpp>
+    # Schnorr half-aggregation DRAFT-spec vectors + negative fixtures (Pippenger module; row guarded by SECP256K1_HAS_PIPPENGER)
+    $<$<BOOL:${SECP256K1_BUILD_PIPPENGER}>:test_schnorr_halfagg_vectors.cpp>
     test_ffi_round_trip.cpp
     test_adversarial_protocol.cpp
     $<$<BOOL:${SECP256K1_BUILD_ECIES}>:test_ecies_regression.cpp>

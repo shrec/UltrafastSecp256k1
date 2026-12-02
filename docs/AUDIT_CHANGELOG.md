@@ -1,5 +1,64 @@
 # Audit Changelog
 
+## 2026-12-02 - BIP-340 half-aggregation (DRAFT spec): C++ API, C ABI, reference vectors
+
+**Surface.** New `secp256k1::halfagg::Aggregate` / `IncAggregate` /
+`VerifyAggregate` (`src/cpu/include/secp256k1/halfagg.hpp`,
+`src/cpu/src/halfagg.cpp`) and the C ABI `ufsecp_schnorr_halfagg_aggregate` /
+`_inc_aggregate` / `_verify` (`src/cpu/src/impl/ufsecp_halfagg.cpp`, included
+by `ufsecp_impl.cpp`). The code is gated by the existing
+`SECP256K1_BUILD_PIPPENGER` option, the module that carries `secp256k1::msm()`.
+The specification is a **DRAFT**: "Half-Aggregation of BIP 340 Signatures",
+BlockstreamResearch/cross-input-aggregation, commit
+`e44d77807fd9c2ed0f5c3cfb327a692a48056380`. The tag `HalfAgg/randomizer`, the
+encoding `r_0 || ... || r_{n-1} || s`, `z_0 = 1` and the 2^16 - 1 limit follow
+that commit. The tag is registered in `ci/check_tag_conformance.py`.
+
+**Variable-time by design.** Every input is public. No `ct::` primitive is
+used. VerifyAggregate computes `(-s)*G + sum z_i*R_i + (z_i*e_i)*P_i` with one
+`msm()` call and accepts only the point at infinity. It does not run a loop of
+separate scalar multiplications per signature. `lift_x` rejects `x >= p` and
+non-curve x for every key and `r_i`, and `s >= n` is rejected. The C++ API takes
+byte encodings only, so no caller-built off-curve `Point` can enter.
+
+**Spec semantics.** Aggregate / IncAggregate do not verify their inputs: they
+copy `r` unchecked and reduce `s` mod n. A tampered input signature therefore
+produces an aggregate that VerifyAggregate rejects. Two individually invalid
+signatures can still form a valid aggregate; this is the spec's "strange" test,
+reproduced here.
+
+**C ABI.** Explicit counts and buffer lengths. Error codes:
+- `UFSECP_ERR_NULL_ARG`: a NULL required pointer, or a NULL data pointer with a
+  nonzero count.
+- `UFSECP_ERR_BAD_INPUT`: more than 65535 signatures, checked without wrap and
+  before any read.
+- `UFSECP_ERR_BAD_SIG`: an aggregate length that is not `32 * (count + 1)`, a
+  bad `r_i`, or `s >= n`.
+- `UFSECP_ERR_BAD_PUBKEY`: a bad key.
+- `UFSECP_ERR_BUF_TOO_SMALL`: the output capacity is too small.
+- `UFSECP_ERR_VERIFY_FAIL`: the inputs are well formed but the equation fails.
+
+On every aggregate / inc_aggregate failure the whole output capacity is zeroed
+and the output length is set to 0.
+
+**Evidence.** CAAS module `schnorr_halfagg_vectors`
+(`audit/test_schnorr_halfagg_vectors.cpp`, standard_vectors, advisory=false). It
+embeds, with attribution, the three `test_verify_vectors` vectors and regenerates
+vectors 1 and 2 byte for byte from their keys. It reproduces
+`test_aggregate_verify`, `test_aggregate_verify_strange` and `test_edge_cases`
+through both the C++ API and the C ABI. Negative fixtures:
+- a flipped bit of `s` and of every `R_i`;
+- reordered pairs, one changed message, two swapped public keys;
+- over-limit and wrapping counts, and the empty-aggregate rule;
+- off-curve and `>= p` keys and `r`, `s >= n`, mismatched lengths;
+- an invalid input signature;
+- NULL arguments and a small output buffer, with the zeroed output checked.
+
+Property checks run seeded batches of 1, 2, 3, 17 and 100. For each batch,
+VerifyAggregate(Aggregate(x)) holds, IncAggregate composed from halves equals
+Aggregate of the whole, and C++ and ABI bytes are identical. The advisory
+ceiling is unchanged.
+
 ## 2026-12-02 - BIP-374 DLEQ proofs: spec-exact API, official vectors, fail-closed C ABI
 
 **Surface.** New `secp256k1::bip374::GenerateProof` / `VerifyProof`
