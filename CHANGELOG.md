@@ -8,6 +8,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **ChillDKG distributed key generation for FROST (DRAFT spec).** Implements
+  "ChillDKG: Distributed Key Generation for FROST" (`Requires: 445`). The
+  specification is a **DRAFT**; this follows Version 0.3.0-dev, with the
+  reference implementation and vectors of BlockstreamResearch/bip-frost-dkg at
+  commit `6d02583c7c251125f88552915b70380816a6e6e6`, and may change with the
+  spec.
+  - C++: `secp256k1::chilldkg` in `secp256k1/chilldkg.hpp`:
+    - `HostpubkeyGen`, `ParamsHash`;
+    - `ParticipantStep1` / `ParticipantStep2` / `ParticipantFinalize` /
+      `ParticipantInvestigate`;
+    - `CoordinatorStep1` / `CoordinatorFinalize` / `CoordinatorInvestigate`;
+    - `ParticipantRecover`, `CoordinatorRecover`;
+    - `RecoveryAckSign`, `RecoveryAcksVerify`.
+
+    All layers the protocol needs are included: VSS commitments and share
+    verification, SimplPedPop (proofs of possession), EncPedPop (ECDH pads),
+    the CertEq certificate and the spec's message and recovery-data
+    serializations. Inputs are byte encodings only (no `Point` objects).
+    Errors carry the reference's exception kind, culprit and message.
+  - C ABI (13 functions): `ufsecp_chilldkg_hostpubkey_gen`, `_params_hash`,
+    `_participant_step1`, `_participant_step2`, `_participant_finalize`,
+    `_participant_investigate`, `_coordinator_step1`, `_coordinator_finalize`,
+    `_coordinator_investigate`, `_participant_recover`, `_coordinator_recover`,
+    `_recovery_ack_sign`, `_recovery_acks_verify`.
+    - Constants and length macros: `UFSECP_CHILLDKG_*`; the culprit is
+      reported through `ufsecp_chilldkg_fault`.
+    - States are opaque single-use blobs, zeroed in the caller's buffer on
+      every path of the consuming call. Outputs are zeroed on every failure.
+  - The output (threshold public key, pubshares, secret share, 0-based ids)
+    feeds `secp256k1::bip445` / `ufsecp_bip445_*` directly.
+  - Constant-time in the host secret key, the session randomness, the VSS
+    coefficients, the shares, the ECDH pads and the secret states; every
+    secret copy is erased on every return path. The coordinator side and all
+    verification are variable-time (public inputs).
+  - Guarded by `chilldkg_vectors`. It runs every case of the 12 reference
+    vector files through both APIs, plus negative fixtures and a ChillDKG
+    (n=3, t=2) -> BIP-445 signing by every 2-subset -> `schnorr_verify`
+    end-to-end run. Built with `SECP256K1_BUILD_FROST`.
 - **BIP-445 FROST signing for BIP340 (DRAFT spec).** Implements BIP 445 "FROST
   Signing Protocol for BIP340 Signatures", which ChillDKG requires. The
   specification is a **DRAFT**; this follows Version 0.12.1, with the reference

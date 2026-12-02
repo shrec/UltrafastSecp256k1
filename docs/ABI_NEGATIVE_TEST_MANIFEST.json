@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-12-02T14:02:42.791639+00:00",
-  "header_count": 223,
+  "generated_at": "2026-12-02T15:40:51.248998+00:00",
+  "header_count": 236,
   "blocking_function_count": 0,
   "coverage_counts": {
-    "null_rejection": 223,
-    "zero_edge": 216,
-    "invalid_content": 221,
-    "success_smoke": 223
+    "null_rejection": 236,
+    "zero_edge": 229,
+    "invalid_content": 234,
+    "success_smoke": 236
   },
   "functions": [
     {
@@ -1573,8 +1573,7 @@
           "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
         ],
         "zero_edge": [
-          "test-call:audit/test_bip445_vectors.cpp:run_det_sign",
-          "test-call:audit/test_bip445_vectors.cpp:run_negative"
+          "test-call:audit/test_bip445_vectors.cpp:run_det_sign"
         ],
         "invalid_content": [
           "test-call:audit/test_bip445_vectors.cpp:run_negative"
@@ -1640,7 +1639,7 @@
         ],
         "zero_edge": [
           "test-call:audit/test_bip445_vectors.cpp:run_nonce_gen",
-          "test-call:audit/test_bip445_vectors.cpp:6362",
+          "test-call:audit/test_bip445_vectors.cpp:6363",
           "test-call:audit/test_bip445_vectors.cpp:run_negative"
         ],
         "invalid_content": [
@@ -1734,12 +1733,12 @@
           "test-call:audit/test_bip445_vectors.cpp:run_negative"
         ],
         "null_rejection": [
-          "test-call:audit/test_bip445_vectors.cpp:6004",
+          "test-call:audit/test_bip445_vectors.cpp:6005",
           "test-call:audit/test_bip445_vectors.cpp:run_negative",
           "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
         ],
         "zero_edge": [
-          "test-call:audit/test_bip445_vectors.cpp:6004",
+          "test-call:audit/test_bip445_vectors.cpp:6005",
           "test-call:audit/test_bip445_vectors.cpp:run_negative"
         ],
         "invalid_content": [
@@ -1768,12 +1767,10 @@
         ],
         "null_rejection": [
           "test-call:audit/test_bip445_vectors.cpp:run_e2e",
-          "test-call:audit/test_bip445_vectors.cpp:run_negative",
           "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
         ],
         "zero_edge": [
-          "test-call:audit/test_bip445_vectors.cpp:run_e2e",
-          "test-call:audit/test_bip445_vectors.cpp:run_negative"
+          "test-call:audit/test_bip445_vectors.cpp:run_e2e"
         ],
         "invalid_content": [
           "test-call:audit/test_bip445_vectors.cpp:run_negative"
@@ -1796,20 +1793,22 @@
       "covered_checks": {
         "success_smoke": [
           "graph:function_test_map:bip445_vectors",
+          "graph:function_test_map:chilldkg_vectors",
           "graph:function_test_map:monolith_split",
           "test-call:audit/test_bip445_vectors.cpp:run_threshold_info",
           "test-call:audit/test_bip445_vectors.cpp:run_e2e",
-          "test-call:audit/test_bip445_vectors.cpp:run_negative"
+          "test-call:audit/test_bip445_vectors.cpp:run_negative",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_e2e"
         ],
         "null_rejection": [
           "test-call:audit/test_bip445_vectors.cpp:run_threshold_info",
           "test-call:audit/test_bip445_vectors.cpp:run_e2e",
           "test-call:audit/test_bip445_vectors.cpp:run_negative",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_e2e",
           "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
         ],
         "zero_edge": [
-          "test-call:audit/test_bip445_vectors.cpp:run_threshold_info",
-          "test-call:audit/test_bip445_vectors.cpp:run_negative"
+          "test-call:audit/test_bip445_vectors.cpp:run_threshold_info"
         ],
         "invalid_content": [
           "test-call:audit/test_bip445_vectors.cpp:run_negative"
@@ -2002,6 +2001,435 @@
         ],
         "zero_edge": [
           "test-call:audit/test_exploit_monolith_split.cpp:test_mono_11"
+        ]
+      },
+      "missing_checks": [],
+      "blocking": false
+    },
+    {
+      "function": "ufsecp_chilldkg_coordinator_finalize",
+      "category": "cpu",
+      "header": "include/ufsecp/ufsecp.h",
+      "signature": "ufsecp_error_t ufsecp_chilldkg_coordinator_finalize( ufsecp_ctx* ctx, uint8_t* cstate, size_t cstate_len, const uint8_t* pmsgs2, size_t n_pmsgs2, uint8_t* cmsg2_out, size_t cmsg2_len, uint8_t thresh_pk33_out[33], uint8_t* pubshares33_out, size_t pubshares_len, uint8_t* recovery_data_out, size_t recovery_data_len, ufsecp_chilldkg_fault* fault_out)",
+      "required_checks": [
+        "success_smoke",
+        "null_rejection",
+        "zero_edge"
+      ],
+      "covered_checks": {
+        "success_smoke": [
+          "graph:function_test_map:chilldkg_vectors",
+          "graph:function_test_map:monolith_split",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_coordinator_finalize",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_e2e"
+        ],
+        "invalid_content": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ],
+        "null_rejection": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_e2e",
+          "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
+        ],
+        "zero_edge": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ]
+      },
+      "missing_checks": [],
+      "blocking": false
+    },
+    {
+      "function": "ufsecp_chilldkg_coordinator_investigate",
+      "category": "cpu",
+      "header": "include/ufsecp/ufsecp.h",
+      "signature": "ufsecp_error_t ufsecp_chilldkg_coordinator_investigate( ufsecp_ctx* ctx, const uint8_t* hostpubkeys33, size_t n, uint32_t t, const uint8_t* pmsgs1, const size_t* pmsg1_lens, size_t n_pmsgs1, uint8_t* cinvs_out, size_t cinvs_len, ufsecp_chilldkg_fault* fault_out)",
+      "required_checks": [
+        "success_smoke",
+        "null_rejection",
+        "zero_edge",
+        "invalid_content"
+      ],
+      "covered_checks": {
+        "success_smoke": [
+          "graph:function_test_map:chilldkg_vectors",
+          "graph:function_test_map:monolith_split",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_coordinator_investigate",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ],
+        "invalid_content": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ],
+        "null_rejection": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges",
+          "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
+        ],
+        "zero_edge": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ]
+      },
+      "missing_checks": [],
+      "blocking": false
+    },
+    {
+      "function": "ufsecp_chilldkg_coordinator_recover",
+      "category": "cpu",
+      "header": "include/ufsecp/ufsecp.h",
+      "signature": "ufsecp_error_t ufsecp_chilldkg_coordinator_recover( ufsecp_ctx* ctx, const uint8_t* recovery_data, size_t recovery_data_len, uint32_t* t_out, uint8_t thresh_pk33_out[33], uint8_t* pubshares33_out, size_t pubshares_len, uint8_t* hostpubkeys33_out, size_t hostpubkeys_len, size_t* n_out, ufsecp_chilldkg_fault* fault_out)",
+      "required_checks": [
+        "success_smoke",
+        "null_rejection",
+        "zero_edge",
+        "invalid_content"
+      ],
+      "covered_checks": {
+        "success_smoke": [
+          "graph:function_test_map:chilldkg_vectors",
+          "graph:function_test_map:monolith_split",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ],
+        "invalid_content": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ],
+        "null_rejection": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges",
+          "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
+        ],
+        "zero_edge": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ]
+      },
+      "missing_checks": [],
+      "blocking": false
+    },
+    {
+      "function": "ufsecp_chilldkg_coordinator_step1",
+      "category": "cpu",
+      "header": "include/ufsecp/ufsecp.h",
+      "signature": "ufsecp_error_t ufsecp_chilldkg_coordinator_step1( ufsecp_ctx* ctx, const uint8_t* hostpubkeys33, size_t n, uint32_t t, const uint8_t* pmsgs1, const size_t* pmsg1_lens, size_t n_pmsgs1, uint8_t* cstate_out, size_t cstate_len, uint8_t* cmsg1_out, size_t cmsg1_len, ufsecp_chilldkg_fault* fault_out)",
+      "required_checks": [
+        "success_smoke",
+        "null_rejection",
+        "zero_edge",
+        "invalid_content"
+      ],
+      "covered_checks": {
+        "success_smoke": [
+          "graph:function_test_map:chilldkg_vectors",
+          "graph:function_test_map:monolith_split",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_coordinator_step1",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_e2e"
+        ],
+        "invalid_content": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ],
+        "null_rejection": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_e2e",
+          "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
+        ],
+        "zero_edge": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ]
+      },
+      "missing_checks": [],
+      "blocking": false
+    },
+    {
+      "function": "ufsecp_chilldkg_hostpubkey_gen",
+      "category": "cpu",
+      "header": "include/ufsecp/ufsecp.h",
+      "signature": "ufsecp_error_t ufsecp_chilldkg_hostpubkey_gen( ufsecp_ctx* ctx, const uint8_t hostseckey32[32], uint8_t hostpubkey33_out[33])",
+      "required_checks": [
+        "success_smoke",
+        "null_rejection",
+        "zero_edge",
+        "invalid_content"
+      ],
+      "covered_checks": {
+        "success_smoke": [
+          "graph:function_test_map:chilldkg_vectors",
+          "graph:function_test_map:monolith_split",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_hostpubkey_gen",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative"
+        ],
+        "invalid_content": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_hostpubkey_gen",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative"
+        ],
+        "zero_edge": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_hostpubkey_gen",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative"
+        ],
+        "null_rejection": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative",
+          "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
+        ]
+      },
+      "missing_checks": [],
+      "blocking": false
+    },
+    {
+      "function": "ufsecp_chilldkg_params_hash",
+      "category": "cpu",
+      "header": "include/ufsecp/ufsecp.h",
+      "signature": "ufsecp_error_t ufsecp_chilldkg_params_hash( ufsecp_ctx* ctx, const uint8_t* hostpubkeys33, size_t n, uint32_t t, uint8_t params_hash32_out[32], ufsecp_chilldkg_fault* fault_out)",
+      "required_checks": [
+        "success_smoke",
+        "null_rejection",
+        "zero_edge",
+        "invalid_content"
+      ],
+      "covered_checks": {
+        "success_smoke": [
+          "graph:function_test_map:chilldkg_vectors",
+          "graph:function_test_map:monolith_split",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_params_hash",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative"
+        ],
+        "invalid_content": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative"
+        ],
+        "null_rejection": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative",
+          "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
+        ],
+        "zero_edge": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative"
+        ]
+      },
+      "missing_checks": [],
+      "blocking": false
+    },
+    {
+      "function": "ufsecp_chilldkg_participant_finalize",
+      "category": "cpu",
+      "header": "include/ufsecp/ufsecp.h",
+      "signature": "ufsecp_error_t ufsecp_chilldkg_participant_finalize( ufsecp_ctx* ctx, uint8_t* state2, size_t state2_len, const uint8_t* cmsg2, size_t cmsg2_len, uint8_t secshare32_out[32], uint8_t thresh_pk33_out[33], uint8_t* pubshares33_out, size_t pubshares_len, uint8_t* recovery_data_out, size_t recovery_data_len, ufsecp_chilldkg_fault* fault_out)",
+      "required_checks": [
+        "success_smoke",
+        "null_rejection",
+        "zero_edge"
+      ],
+      "covered_checks": {
+        "success_smoke": [
+          "graph:function_test_map:chilldkg_vectors",
+          "graph:function_test_map:monolith_split",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_participant_finalize",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_e2e"
+        ],
+        "null_rejection": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_participant_finalize",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_e2e",
+          "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
+        ],
+        "zero_edge": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_participant_finalize"
+        ],
+        "invalid_content": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative"
+        ]
+      },
+      "missing_checks": [],
+      "blocking": false
+    },
+    {
+      "function": "ufsecp_chilldkg_participant_investigate",
+      "category": "cpu",
+      "header": "include/ufsecp/ufsecp.h",
+      "signature": "ufsecp_error_t ufsecp_chilldkg_participant_investigate( ufsecp_ctx* ctx, uint8_t* invdata, size_t invdata_len, const uint8_t* cinv, size_t cinv_len, ufsecp_chilldkg_fault* fault_out)",
+      "required_checks": [
+        "success_smoke",
+        "null_rejection",
+        "zero_edge"
+      ],
+      "covered_checks": {
+        "success_smoke": [
+          "graph:function_test_map:chilldkg_vectors",
+          "graph:function_test_map:monolith_split",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_participant_investigate",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative"
+        ],
+        "null_rejection": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_participant_investigate",
+          "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
+        ],
+        "zero_edge": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_participant_investigate"
+        ],
+        "invalid_content": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative"
+        ]
+      },
+      "missing_checks": [],
+      "blocking": false
+    },
+    {
+      "function": "ufsecp_chilldkg_participant_recover",
+      "category": "cpu",
+      "header": "include/ufsecp/ufsecp.h",
+      "signature": "ufsecp_error_t ufsecp_chilldkg_participant_recover( ufsecp_ctx* ctx, const uint8_t hostseckey32[32], const uint8_t* recovery_data, size_t recovery_data_len, uint8_t secshare32_out[32], uint32_t* t_out, uint8_t thresh_pk33_out[33], uint8_t* pubshares33_out, size_t pubshares_len, uint8_t* hostpubkeys33_out, size_t hostpubkeys_len, size_t* n_out, ufsecp_chilldkg_fault* fault_out)",
+      "required_checks": [
+        "success_smoke",
+        "null_rejection",
+        "zero_edge",
+        "invalid_content"
+      ],
+      "covered_checks": {
+        "success_smoke": [
+          "graph:function_test_map:chilldkg_vectors",
+          "graph:function_test_map:monolith_split",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ],
+        "null_rejection": [
+          "test-call:audit/test_chilldkg_vectors.cpp:1045",
+          "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
+        ],
+        "zero_edge": [
+          "test-call:audit/test_chilldkg_vectors.cpp:1045",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ],
+        "invalid_content": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ]
+      },
+      "missing_checks": [],
+      "blocking": false
+    },
+    {
+      "function": "ufsecp_chilldkg_participant_step1",
+      "category": "cpu",
+      "header": "include/ufsecp/ufsecp.h",
+      "signature": "ufsecp_error_t ufsecp_chilldkg_participant_step1( ufsecp_ctx* ctx, const uint8_t hostseckey32[32], const uint8_t* hostpubkeys33, size_t n, uint32_t t, const uint8_t random32[32], uint8_t* state1_out, size_t state1_len, uint8_t* pmsg1_out, size_t pmsg1_len, ufsecp_chilldkg_fault* fault_out)",
+      "required_checks": [
+        "success_smoke",
+        "null_rejection",
+        "zero_edge",
+        "invalid_content"
+      ],
+      "covered_checks": {
+        "success_smoke": [
+          "graph:function_test_map:chilldkg_vectors",
+          "graph:function_test_map:monolith_split",
+          "test-call:audit/test_chilldkg_vectors.cpp:519",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_e2e"
+        ],
+        "invalid_content": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative"
+        ],
+        "null_rejection": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_e2e",
+          "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
+        ],
+        "zero_edge": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative"
+        ]
+      },
+      "missing_checks": [],
+      "blocking": false
+    },
+    {
+      "function": "ufsecp_chilldkg_participant_step2",
+      "category": "cpu",
+      "header": "include/ufsecp/ufsecp.h",
+      "signature": "ufsecp_error_t ufsecp_chilldkg_participant_step2( ufsecp_ctx* ctx, const uint8_t hostseckey32[32], uint8_t* state1, size_t state1_len, const uint8_t* cmsg1, size_t cmsg1_len, const uint8_t aux_rand32[32], uint8_t* state2_out, size_t state2_len, uint8_t pmsg2_out[64], uint8_t* invdata_out, size_t invdata_len, ufsecp_chilldkg_fault* fault_out)",
+      "required_checks": [
+        "success_smoke",
+        "null_rejection",
+        "zero_edge"
+      ],
+      "covered_checks": {
+        "success_smoke": [
+          "graph:function_test_map:chilldkg_vectors",
+          "graph:function_test_map:monolith_split",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_e2e"
+        ],
+        "null_rejection": [
+          "test-call:audit/test_chilldkg_vectors.cpp:671",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_e2e",
+          "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
+        ],
+        "zero_edge": [
+          "test-call:audit/test_chilldkg_vectors.cpp:671",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative"
+        ],
+        "invalid_content": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_negative"
+        ]
+      },
+      "missing_checks": [],
+      "blocking": false
+    },
+    {
+      "function": "ufsecp_chilldkg_recovery_ack_sign",
+      "category": "cpu",
+      "header": "include/ufsecp/ufsecp.h",
+      "signature": "ufsecp_error_t ufsecp_chilldkg_recovery_ack_sign( ufsecp_ctx* ctx, const uint8_t hostseckey32[32], const uint8_t* recovery_data, size_t recovery_data_len, const uint8_t* hostpubkeys33, size_t n, uint32_t t, const uint8_t aux_rand32[32], uint8_t ack_sig64_out[64], ufsecp_chilldkg_fault* fault_out)",
+      "required_checks": [
+        "success_smoke",
+        "null_rejection",
+        "zero_edge",
+        "invalid_content"
+      ],
+      "covered_checks": {
+        "success_smoke": [
+          "graph:function_test_map:chilldkg_vectors",
+          "graph:function_test_map:monolith_split",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_recovery_ack_sign",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ],
+        "null_rejection": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_recovery_ack_sign",
+          "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
+        ],
+        "zero_edge": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_recovery_ack_sign",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ],
+        "invalid_content": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ]
+      },
+      "missing_checks": [],
+      "blocking": false
+    },
+    {
+      "function": "ufsecp_chilldkg_recovery_acks_verify",
+      "category": "cpu",
+      "header": "include/ufsecp/ufsecp.h",
+      "signature": "ufsecp_error_t ufsecp_chilldkg_recovery_acks_verify( ufsecp_ctx* ctx, const uint8_t* recovery_data, size_t recovery_data_len, const uint8_t* hostpubkeys33, size_t n, uint32_t t, const uint8_t* ack_sigs64, size_t n_acks, ufsecp_chilldkg_fault* fault_out)",
+      "required_checks": [
+        "success_smoke",
+        "null_rejection",
+        "zero_edge",
+        "invalid_content"
+      ],
+      "covered_checks": {
+        "success_smoke": [
+          "graph:function_test_map:chilldkg_vectors",
+          "graph:function_test_map:monolith_split",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_recovery_acks_verify",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ],
+        "null_rejection": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_recovery_acks_verify",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges",
+          "docs/FFI_HOSTILE_CALLER.md:G.1 all CPU ABI functions"
+        ],
+        "zero_edge": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_recovery_acks_verify",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
+        ],
+        "invalid_content": [
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges"
         ]
       },
       "missing_checks": [],
@@ -2244,6 +2672,7 @@
           "graph:function_test_map:bip445_vectors",
           "graph:function_test_map:c_abi_negative",
           "graph:function_test_map:c_abi_thread_stress",
+          "graph:function_test_map:chilldkg_vectors",
           "graph:function_test_map:diff_harness",
           "graph:function_test_map:ecies_regression",
           "graph:function_test_map:exploit_abi_recoverable_schnorr_ct_regression",
@@ -2484,6 +2913,7 @@
           "test-call:audit/test_bip445_vectors.cpp:test_bip445_vectors_run",
           "test-call:audit/test_c_abi_negative.cpp:init",
           "test-call:audit/test_c_abi_negative.cpp:run_neg1_context",
+          "test-call:audit/test_chilldkg_vectors.cpp:test_chilldkg_vectors_run",
           "test-call:audit/test_ecies_regression.cpp:43",
           "test-call:audit/test_exploit_abi_recoverable_schnorr_ct_regression.cpp:test_recoverable_sign_roundtrip",
           "test-call:audit/test_exploit_abi_recoverable_schnorr_ct_regression.cpp:test_recid_range",
@@ -2857,6 +3287,7 @@
           "test-call:audit/test_c_abi_negative.cpp:init",
           "test-call:audit/test_c_abi_negative.cpp:run_neg1_context",
           "test-call:audit/test_c_abi_thread_stress.cpp:102",
+          "test-call:audit/test_chilldkg_vectors.cpp:test_chilldkg_vectors_run",
           "test-call:audit/test_ecies_regression.cpp:43",
           "test-call:audit/test_exploit_abi_recoverable_schnorr_ct_regression.cpp:test_recoverable_sign_roundtrip",
           "test-call:audit/test_exploit_abi_recoverable_schnorr_ct_regression.cpp:test_recid_range",
@@ -3279,7 +3710,6 @@
           "test-call:audit/test_adversarial_protocol.cpp:test_i1_ctx_clone_and_last_error_msg",
           "test-call:audit/test_adversarial_protocol.cpp:test_k4_seckey_tweak_overflow",
           "test-call:audit/test_adversarial_protocol.cpp:test_i6_context_randomize",
-          "test-call:audit/test_bip445_vectors.cpp:test_bip445_vectors_run",
           "test-call:audit/test_exploit_abi_recoverable_schnorr_ct_regression.cpp:test_recoverable_sign_deterministic",
           "test-call:audit/test_exploit_abi_recoverable_schnorr_ct_regression.cpp:test_recoverable_sign_always_low_s",
           "test-call:audit/test_exploit_binding_adversarial_api.cpp:test_exploit_binding_adversarial_api_run",
@@ -3356,6 +3786,7 @@
           "graph:function_test_map:bip445_vectors",
           "graph:function_test_map:c_abi_negative",
           "graph:function_test_map:c_abi_thread_stress",
+          "graph:function_test_map:chilldkg_vectors",
           "graph:function_test_map:diff_harness",
           "graph:function_test_map:ecies_regression",
           "graph:function_test_map:exploit_abi_recoverable_schnorr_ct_regression",
@@ -3590,6 +4021,7 @@
           "test-call:audit/test_bip374_dleq_vectors.cpp:test_bip374_dleq_vectors_run",
           "test-call:audit/test_bip445_vectors.cpp:test_bip445_vectors_run",
           "test-call:audit/test_c_abi_negative.cpp:run_neg1_context",
+          "test-call:audit/test_chilldkg_vectors.cpp:test_chilldkg_vectors_run",
           "test-call:audit/test_ecies_regression.cpp:test_ecies_regression_run",
           "test-call:audit/test_exploit_abi_recoverable_schnorr_ct_regression.cpp:test_recoverable_sign_roundtrip",
           "test-call:audit/test_exploit_abi_recoverable_schnorr_ct_regression.cpp:test_recid_range",
@@ -4088,7 +4520,6 @@
           "test-call:audit/test_adversarial_protocol.cpp:test_i4_sign_verified",
           "test-call:audit/test_adversarial_protocol.cpp:test_i5_batch_verify_deep",
           "test-call:audit/test_adversarial_protocol.cpp:test_i7_ecdsa_sign_noncefp",
-          "test-call:audit/test_bip445_vectors.cpp:test_bip445_vectors_run",
           "test-call:audit/test_c_abi_negative.cpp:run_neg1_context",
           "test-call:audit/test_c_abi_thread_stress.cpp:110",
           "test-call:audit/test_exploit_binding_adversarial_api.cpp:test_exploit_binding_adversarial_api_run",
@@ -4173,7 +4604,6 @@
           "test-call:audit/test_adversarial_protocol.cpp:test_k5_seckey_tweak_invalid",
           "test-call:audit/test_adversarial_protocol.cpp:test_k6_ecdh_semantic_variants",
           "test-call:audit/test_adversarial_protocol.cpp:test_i6_context_randomize",
-          "test-call:audit/test_bip445_vectors.cpp:test_bip445_vectors_run",
           "test-call:audit/test_exploit_abi_recoverable_schnorr_ct_regression.cpp:test_recoverable_sign_deterministic",
           "test-call:audit/test_exploit_binding_retval.cpp:test_exploit_binding_retval_run",
           "test-call:audit/test_exploit_bip322_type_confusion.cpp:test_zero_and_invalid_inputs",
@@ -9439,6 +9869,7 @@
           "graph:function_test_map:adversarial_protocol",
           "graph:function_test_map:bip445_vectors",
           "graph:function_test_map:c_abi_negative",
+          "graph:function_test_map:chilldkg_vectors",
           "graph:function_test_map:exploit_gpu_host_api_shape",
           "graph:function_test_map:exploit_musig2_nonce_erasure_le32_ecdh",
           "graph:function_test_map:fuzz_address_bip32_ffi",
@@ -9448,6 +9879,8 @@
           "test-call:audit/test_bip445_vectors.cpp:34",
           "test-call:audit/test_bip445_vectors.cpp:run_negative",
           "test-call:audit/test_c_abi_negative.cpp:run_neg1_context",
+          "test-call:audit/test_chilldkg_vectors.cpp:31",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges",
           "test-call:audit/test_exploit_gpu_host_api_shape.cpp:test_null_context",
           "test-call:audit/test_exploit_musig2_nonce_erasure_le32_ecdh.cpp:test_ctx_error_msg_nonempty",
           "test-call:audit/test_fuzz_address_bip32_ffi.cpp:suite_13_ffi_error_inspection",
@@ -9467,6 +9900,7 @@
         "zero_edge": [
           "test-call:audit/test_adversarial_protocol.cpp:test_i1_ctx_clone_and_last_error_msg",
           "test-call:audit/test_bip445_vectors.cpp:run_negative",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges",
           "test-call:audit/test_exploit_musig2_nonce_erasure_le32_ecdh.cpp:test_ctx_error_msg_nonempty",
           "test-call:audit/test_regression_p2sh_context_abi.cpp:test_regression_p2sh_context_abi_run"
         ],
@@ -9474,6 +9908,8 @@
           "test-call:audit/test_bip445_vectors.cpp:34",
           "test-call:audit/test_bip445_vectors.cpp:run_negative",
           "test-call:audit/test_c_abi_negative.cpp:run_neg1_context",
+          "test-call:audit/test_chilldkg_vectors.cpp:31",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_abi_hostile_edges",
           "test-call:audit/test_regression_p2sh_context_abi.cpp:test_regression_p2sh_context_abi_run"
         ]
       },
@@ -12365,6 +12801,7 @@
           "graph:function_test_map:bip445_vectors",
           "graph:function_test_map:c_abi_negative",
           "graph:function_test_map:c_abi_thread_stress",
+          "graph:function_test_map:chilldkg_vectors",
           "graph:function_test_map:comprehensive",
           "graph:function_test_map:exploit_adaptor_extraction_soundness",
           "graph:function_test_map:exploit_batch_sign",
@@ -12425,6 +12862,7 @@
           "test-call:audit/test_c_abi_negative.cpp:628",
           "test-call:audit/test_c_abi_negative.cpp:636",
           "test-call:audit/test_c_abi_negative.cpp:642",
+          "test-call:audit/test_chilldkg_vectors.cpp:run_e2e",
           "test-call:audit/test_exploit_adaptor_extraction_soundness.cpp:test_exploit_adaptor_extraction_soundness_run",
           "test-call:audit/test_exploit_batch_sign.cpp:test_exploit_batch_sign_run",
           "test-call:audit/test_exploit_binding_invalid_curve.cpp:test_exploit_binding_invalid_curve_run",

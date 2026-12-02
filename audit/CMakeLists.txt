@@ -1683,6 +1683,30 @@ set_tests_properties(bip445_vectors PROPERTIES
     TIMEOUT 300 LABELS "audit;standard_vectors;frost;bip445")
 endif() # SECP256K1_BUILD_FROST
 
+if(SECP256K1_BUILD_FROST)
+# -- ChillDKG distributed key generation for FROST (DRAFT v0.3.0-dev,
+#    BlockstreamResearch/bip-frost-dkg reference vectors @6d02583c, embedded
+#    by ci/gen_chilldkg_vectors.py into chilldkg_vectors.h): every case of the
+#    12 vector files through the C++ API and the C ABI incl. error vectors with
+#    the reference's culprit, plus negative fixtures (tampered share ->
+#    investigate blames the participant, tampered certificate, wrong params,
+#    reused session, NULL args, zeroed outputs, hostile lengths) and
+#    ChillDKG (n=3, t=2) -> BIP-445 signing by every 2-subset ->
+#    schnorr_verify end-to-end. advisory=false, CPU-only. ----------------------
+add_executable(test_chilldkg_vectors_standalone
+    test_chilldkg_vectors.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/cpu/src/ufsecp_impl.cpp)
+audit_target_defaults(test_chilldkg_vectors_standalone)
+target_include_directories(test_chilldkg_vectors_standalone PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../include
+    ${CMAKE_BINARY_DIR}/include
+)
+target_compile_definitions(test_chilldkg_vectors_standalone PRIVATE STANDALONE_TEST UFSECP_BUILDING)
+add_test(NAME chilldkg_vectors COMMAND test_chilldkg_vectors_standalone)
+set_tests_properties(chilldkg_vectors PROPERTIES
+    TIMEOUT 300 LABELS "audit;standard_vectors;frost;chilldkg")
+endif() # SECP256K1_BUILD_FROST
+
 # -- PoC: Foreign-field arithmetic — PLONK/SNARK secp256k1 constraints (eprint 2025/695) --
 add_executable(test_exploit_foreign_field_plonk_standalone
     test_exploit_foreign_field_plonk.cpp)
@@ -4298,6 +4322,8 @@ add_executable(unified_audit_runner
     $<$<BOOL:${SECP256K1_BUILD_PIPPENGER}>:test_schnorr_halfagg_vectors.cpp>
     # BIP-445 FROST signing DRAFT-spec vectors + negative fixtures (FROST module; row guarded by SECP256K1_HAS_FROST)
     $<$<BOOL:${SECP256K1_BUILD_FROST}>:test_bip445_vectors.cpp>
+    # ChillDKG DRAFT-spec vectors + negative fixtures + E2E (FROST module; row guarded by SECP256K1_HAS_FROST)
+    $<$<BOOL:${SECP256K1_BUILD_FROST}>:test_chilldkg_vectors.cpp>
     test_ffi_round_trip.cpp
     test_adversarial_protocol.cpp
     $<$<BOOL:${SECP256K1_BUILD_ECIES}>:test_ecies_regression.cpp>

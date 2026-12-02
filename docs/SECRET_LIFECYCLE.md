@@ -2,6 +2,68 @@
 
 **Last updated**: 2026-12-02 | **Version**: 4.7.0
 
+### 2026-12-02 - ChillDKG (DRAFT spec): host key, session randomness, shares, pads and secret states
+
+The `src/cpu/src/ufsecp_impl.cpp` change adds one header include
+(`secp256k1/chilldkg.hpp`) and the C ABI unit `impl/ufsecp_chilldkg.cpp`, which
+wraps the new `src/cpu/src/chilldkg.cpp`. Secrets and where each copy dies:
+
+- **Host secret key `hostseckey`.** ABI: copied into a `SecureEraseGuard`
+  holder (hostpubkey_gen, participant_step1 / step2, participant_recover,
+  recovery_ack_sign), erased on every return. Engine: parsed with
+  `parse_bytes_strict_nonzero` into `SecretWork::d` (erased by the
+  `SecretWork` destructor); its bytes enter only SHA-256 contexts
+  (`encpedpop seed`, `encaps_multi self_pad`) held in `SecretWork::h`, erased.
+  The certificate / ack keypair from `ct::schnorr_keypair_create` is erased
+  with `secure_erase` right after `ct::schnorr_sign` (which erases its own
+  nonce material). The caller's key is never erased (the spec requires it to
+  be kept for recovery).
+- **Session randomness `random`, aux randomness `aux_rand`.** ABI: guarded
+  copies. Engine: absorbed by an erased SHA-256 context / passed to
+  `ct::schnorr_sign`.
+- **Derived seed, simplpedpop aux, encryption nonce (participant_step1).**
+  `SecretWork::buf_a` / `buf_b` / `buf_c` and the scalar `SecretWork::secnonce`,
+  all erased by the destructor.
+- **VSS coefficients, shares f(i+1), encryption pads (step1).**
+  `SecretScalars` holders (vectors sized once, never reallocated), erased by
+  the destructor; the per-coefficient hash in `SecretWork::buf_d`.
+- **ECDH output and pad derivation.** `ecdh_compute` erases its shared point;
+  the 32-byte output and the pad hash live in a local `SecretWork`, erased.
+- **Proof of possession (step1).** BIP340 with the `BIP DKG/pop message` tags:
+  the adjusted key, `t`, the nonce hash, k0, k and s live in a local
+  `SecretWork`, erased.
+- **Decrypted share (step2).** Decryption pads in `SecretScalars`; the share
+  and the tweaked share in `SecretWork::a` / `b`; all erased. The tweaked share
+  is stored in the state2 blob (`OpaqueState`).
+- **State blobs.** `ParticipantState2` (secret share) and `InvestigationData`
+  (untweaked share, every decryption pad) are `OpaqueState`s: `secure_erase` on
+  destruction, `clear()`, move-from and consumption. The consuming call
+  (`ParticipantFinalize`, `ParticipantInvestigate`) takes the bytes into a
+  local holder and empties the caller's object first, so the state dies on
+  every return path. The ABI zeroes the caller's state buffer on every path
+  of the consuming function after its up-front capacity check (a
+  `UFSECP_ERR_BUF_TOO_SMALL` return leaves the state intact, so the caller can
+  retry; the state is not read beyond its public (t, n) header there) and
+  copies it only into an `OpaqueState`. Erase points of the caller's buffer:
+  a NULL-argument reject erases it directly; a declared length above the
+  largest valid state is erased by `chilldkg_state_oversized` without any
+  allocation; otherwise `chilldkg_take` copies it and its `CallerWipe`
+  destructor erases it, which also runs while an allocation failure in the
+  copy unwinds to `UFSECP_CATCH_RETURN` (`UFSECP_ERR_INTERNAL`).
+- **Signatures over secrets.** A degenerate CertEq / acknowledgment signature
+  (zero s or all-zero R) or proof of possession (zero s) is discarded and the
+  signature output stays zeroed; the keypair and nonce scratch die as above.
+- **participant_investigate.** Partial secret shares (`enc_partial - pad`) in
+  `SecretScalars`, their sum in `SecretWork`, all erased.
+- **Recovery (participant_recover).** Pads in `SecretScalars`, the share in
+  `SecretWork`; the ABI output copy sits in a `SecureEraseGuard`.
+- **Outputs handed to the caller.** The secret share (`secshare_out`), state2
+  and the investigation data are the caller's to protect and erase.
+- **Not secret.** Host public keys, commitments, proofs of possession,
+  pubnonces, encrypted shares, eq_input, certificates, threshold info,
+  recovery data, investigation messages and acknowledgments are public and
+  not erased.
+
 ### 2026-12-02 - BIP-445 FROST signing (DRAFT spec): secshare / secnonce lifecycle
 
 The `src/cpu/src/ufsecp_impl.cpp` change adds one header include

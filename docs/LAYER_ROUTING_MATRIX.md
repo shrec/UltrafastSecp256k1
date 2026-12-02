@@ -69,6 +69,13 @@ All use the `secp256k1::ct::` namespace internally.
 | `ufsecp_bip445_nonce_gen` | `bip445::NonceGen(rand, secshare)` | BIP-445 nonce gen (DRAFT spec); rand / secshare / k1, k2 secret |
 | `ufsecp_bip445_sign` | `bip445::Sign(secnonce, secshare)` | BIP-445 partial sign; secnonce consumed, secshare secret |
 | `ufsecp_bip445_deterministic_sign` | `bip445::DeterministicSign(secshare, aux_rand)` | BIP-445 stateless last-signer sign; secshare / derived nonce secret |
+| `ufsecp_chilldkg_hostpubkey_gen` | `chilldkg::HostpubkeyGen(hostseckey)` | ChillDKG host key (DRAFT spec); hostseckey secret |
+| `ufsecp_chilldkg_participant_step1` | `chilldkg::ParticipantStep1(hostseckey, random)` | ChillDKG round 1; hostseckey, random, seed, VSS coefficients, shares, encryption nonce, ECDH pads secret |
+| `ufsecp_chilldkg_participant_step2` | `chilldkg::ParticipantStep2(hostseckey, aux_rand)` | ChillDKG round 2; hostseckey, decryption pads, secret share secret; state1 consumed |
+| `ufsecp_chilldkg_participant_finalize` | `chilldkg::ParticipantFinalize(state2: secshare)` | ChillDKG finalize; secret state2 consumed / erased |
+| `ufsecp_chilldkg_participant_investigate` | `chilldkg::ParticipantInvestigate(invdata: secshare, pads)` | ChillDKG blame; secret investigation data consumed, partial shares secret |
+| `ufsecp_chilldkg_participant_recover` | `chilldkg::ParticipantRecover(hostseckey)` | ChillDKG recovery; hostseckey, pads, secret share secret |
+| `ufsecp_chilldkg_recovery_ack_sign` | `chilldkg::RecoveryAckSign(hostseckey, aux_rand)` | ChillDKG recovery acknowledgment (BIP340 via `ct::schnorr_sign`); hostseckey secret |
 | `ufsecp_zk_knowledge_prove` | `prove_knowledge(sk)` | ZK prove with secret |
 | `ufsecp_zk_range_proof_create` | `create_range_proof` | Range proof (blinding) |
 
@@ -130,6 +137,12 @@ No secret data flows through them.
 | `ufsecp_bip445_nonce_agg` | `bip445::NonceAgg(pubnonces)` | Public nonce aggregation (BIP-445) |
 | `ufsecp_bip445_partial_sig_verify` | `bip445::PartialSigVerify(psig)` | Public verify (BIP-445) |
 | `ufsecp_bip445_partial_sig_agg` | `bip445::PartialSigAgg(psigs)` | Public aggregation (BIP-445) |
+| `ufsecp_chilldkg_params_hash` | `chilldkg::ParamsHash(params)` | Public session-parameter hash (ChillDKG, DRAFT spec) |
+| `ufsecp_chilldkg_coordinator_step1` | `chilldkg::CoordinatorStep1(pmsgs1)` | Public commitment / ciphertext aggregation (ChillDKG) |
+| `ufsecp_chilldkg_coordinator_finalize` | `chilldkg::CoordinatorFinalize(pmsgs2)` | Public certificate verification and threshold info (ChillDKG) |
+| `ufsecp_chilldkg_coordinator_investigate` | `chilldkg::CoordinatorInvestigate(pmsgs1)` | Public investigation messages (ChillDKG) |
+| `ufsecp_chilldkg_coordinator_recover` | `chilldkg::CoordinatorRecover(recovery_data)` | Public recovery of the threshold info (ChillDKG) |
+| `ufsecp_chilldkg_recovery_acks_verify` | `chilldkg::RecoveryAcksVerify(ack_sigs)` | Public acknowledgment verification (ChillDKG) |
 | `ufsecp_zk_knowledge_verify` | `verify_knowledge(proof, P)` | Public verify |
 | `ufsecp_zk_range_proof_verify` | `verify_range_proof` | Public verify |
 | `ufsecp_taproot_output_key` | `taproot_output_key(xpub, merkle)` | Public key |

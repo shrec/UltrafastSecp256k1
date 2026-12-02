@@ -2,7 +2,7 @@
 
 **Generated:** 2026-04-06
 **Scope:** All `UFSECP_API` exported functions + internal library capabilities
-**Total API functions:** 223
+**Total API functions:** 236
 
 ## Legend
 
@@ -336,6 +336,26 @@
 | `ufsecp_bip445_partial_sig_agg` | Y | - | Y (culprit) | - | N/A (public) | - | Y (BIP-445 sig_agg) | N/A |
 
 **Test files:** `audit/test_bip445_vectors.cpp` (module `bip445_vectors`: every case of the 7 reference vector files @ba299bad through C++ and C ABI, negative fixtures, trusted-dealer end-to-end; CPU only, no GPU path)
+
+### 17b. ChillDKG Distributed Key Generation for FROST, DRAFT spec (13 functions)
+
+| Function | Unit Test | Fuzz | Adversarial | Differential | CT Path | GPU | Ext. Vectors | Zeroization |
+|----------|-----------|------|-------------|--------------|---------|-----|-------------|-------------|
+| `ufsecp_chilldkg_hostpubkey_gen` | Y | - | Y | - | Y (CT) | - | Y (ChillDKG hostpubkey_gen) | Y |
+| `ufsecp_chilldkg_params_hash` | Y | - | Y | - | N/A (public) | - | Y (ChillDKG params_hash) | N/A |
+| `ufsecp_chilldkg_participant_step1` | Y | - | Y | - | Y (CT) | - | Y (ChillDKG participant_step1) | Y |
+| `ufsecp_chilldkg_participant_step2` | Y | - | Y (culprit, reuse) | - | Y (CT) | - | Y (ChillDKG participant_step2) | Y (state1 consumed) |
+| `ufsecp_chilldkg_participant_finalize` | Y | - | Y (tampered cert, reuse) | - | Y (CT) | - | Y (ChillDKG participant_finalize) | Y (state2 consumed) |
+| `ufsecp_chilldkg_participant_investigate` | Y | - | Y (tampered share -> culprit) | - | Y (CT) | - | Y (ChillDKG participant_investigate) | Y (invdata consumed) |
+| `ufsecp_chilldkg_coordinator_step1` | Y | - | Y (culprit) | - | N/A (public) | - | Y (ChillDKG coordinator_step1) | N/A |
+| `ufsecp_chilldkg_coordinator_finalize` | Y | - | Y (culprit, reuse) | - | N/A (public) | - | Y (ChillDKG coordinator_finalize) | N/A |
+| `ufsecp_chilldkg_coordinator_investigate` | Y | - | Y | - | N/A (public) | - | Y (ChillDKG coordinator_investigate) | N/A |
+| `ufsecp_chilldkg_participant_recover` | Y | - | Y | - | Y (CT) | - | Y (ChillDKG recover) | Y |
+| `ufsecp_chilldkg_coordinator_recover` | Y | - | Y | - | N/A (public) | - | Y (ChillDKG recover) | N/A |
+| `ufsecp_chilldkg_recovery_ack_sign` | Y | - | Y | - | Y (CT) | - | Y (ChillDKG recovery_ack_sign) | Y |
+| `ufsecp_chilldkg_recovery_acks_verify` | Y | - | Y (culprit) | - | N/A (public) | - | Y (ChillDKG recovery_acks_verify) | N/A |
+
+**Test files:** `audit/test_chilldkg_vectors.cpp` (module `chilldkg_vectors`: every case of the 12 reference vector files @6d02583c through C++ and C ABI, negative fixtures, ChillDKG -> BIP-445 -> `schnorr_verify` end-to-end; CPU only, no GPU path)
 
 ---
 

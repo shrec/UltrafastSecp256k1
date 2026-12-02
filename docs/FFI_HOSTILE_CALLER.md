@@ -2,6 +2,103 @@
 
 **Last updated**: 2026-12-02 | **Version**: 4.7.0
 
+### 2026-12-02 - `ufsecp_chilldkg_*` (ChillDKG, DRAFT spec) hostile-caller contract (paired with `include/ufsecp/ufsecp.h`)
+
+Thirteen new stable functions implement "ChillDKG: Distributed Key Generation
+for FROST" (DRAFT, Version 0.3.0-dev, reference implementation and vectors of
+BlockstreamResearch/bip-frost-dkg at upstream commit
+`6d02583c7c251125f88552915b70380816a6e6e6`); C ABI unit
+`src/cpu/src/impl/ufsecp_chilldkg.cpp`, engine `src/cpu/src/chilldkg.cpp`.
+
+- **Order of checks.** Each wrapper checks only NULL pointers, list counts and
+  output capacities, copies the inputs and calls `secp256k1::chilldkg`, which
+  runs the reference's checks in the reference's order (the host key before
+  the session parameters in participant_step1 / step2 / recovery_ack_sign;
+  the recovery data before the host key in participant_recover).
+- **Zeroed outputs.** Every output buffer (`hostpubkey33_out`,
+  `params_hash32_out`, `state1_out`, `pmsg1_out`, `state2_out`, `pmsg2_out`,
+  `invdata_out`, `secshare32_out`, `thresh_pk33_out`, `pubshares33_out`,
+  `recovery_data_out`, `cstate_out`, `cmsg1_out`, `cmsg2_out`, `cinvs_out`,
+  `hostpubkeys33_out`, `ack_sig64_out`, `*t_out`, `*n_out`) is zeroed first
+  whenever it is non-NULL (over its full stated length), including when `ctx`
+  is NULL, so it holds zeros after every failure. `fault_out` is set to
+  `UFSECP_CHILLDKG_FAULT_NONE` / 0 / 0 on entry.
+- **Single-use states.** participant_step2 consumes `state1`,
+  participant_finalize `state2`, participant_investigate `invdata`,
+  coordinator_finalize `cstate`: the caller's buffer is copied into an erasing
+  holder and zeroed on EVERY return path, including NULL-argument rejects. A
+  second call with the same buffer -> `UFSECP_ERR_BAD_INPUT`,
+  `UFSECP_CHILLDKG_FAULT_INVALID_STATE` ("ChillDKG state is invalid or was
+  already used"). A malformed or forged state (wrong magic, `t` / `n` / id out
+  of range, length mismatch, undecodable point) is rejected the same way.
+- **Oversized state lengths.** A declared state length above the largest
+  valid state (`UFSECP_CHILLDKG_STATE1_LEN(128)`,
+  `UFSECP_CHILLDKG_STATE2_LEN(128, 128)`, `UFSECP_CHILLDKG_INVDATA_LEN(128)`,
+  `UFSECP_CHILLDKG_CSTATE_LEN(128, 128)`) is rejected before anything is
+  allocated for it: the buffer is zeroed (over the declared length) and the
+  call returns `UFSECP_ERR_BAD_INPUT` / `UFSECP_CHILLDKG_FAULT_INVALID_STATE`
+  ("ChillDKG state length exceeds the largest valid state"); this check
+  precedes the capacity check. The NULL checks, this check and the copy all
+  run inside the wrapper's `try`: an allocation failure while copying the
+  state zeroes the caller's buffer as the exception unwinds and returns
+  `UFSECP_ERR_INTERNAL`.
+- **Capacities.** Each output length must be at least the matching
+  `UFSECP_CHILLDKG_*_LEN` macro, otherwise `UFSECP_ERR_BUF_TOO_SMALL`. For the
+  state-consuming functions this is checked from the state's public (t, n)
+  header BEFORE the state is consumed, so a too-small buffer leaves the state
+  usable.
+- **NULL arguments.** A NULL `ctx`, required input or required output ->
+  `UFSECP_ERR_NULL_ARG`. A NULL data pointer with a nonzero count / length ->
+  NULL_ARG (`hostpubkeys33`/`n`, `pmsgs1`+`pmsg1_lens`/`n_pmsgs1`,
+  `pmsgs2`/`n_pmsgs2`, `ack_sigs64`/`n_acks`, `cmsg1`/`cmsg2`/`cinv` and
+  `recovery_data` with their lengths). `invdata_out` is optional (NULL = not
+  wanted).
+- **Hostile counts.** `n` and the message counts are `size_t`. A count above
+  128 fails the spec's count / length check whatever the data is, so at most
+  129 entries are read and no larger buffer is ever touched; a message whose
+  length does not match the spec length is never read. A sum of message
+  lengths that overflows `size_t` -> `UFSECP_ERR_BAD_INPUT`.
+- **Error codes.** A spec exception sets `ufsecp_last_error_msg()` to the
+  reference message (or the exception class name where the reference has
+  none) and `fault_out->kind` to the exception:
+  - HOSTSECKEY -> `UFSECP_ERR_BAD_KEY` (host key zero / >= n, or not in
+    hostpubkeys, or not the key used in step1);
+  - INVALID_HOSTPUBKEY -> `UFSECP_ERR_BAD_PUBKEY` (`participant_id` = index);
+  - INVALID_RECOVERY_ACK -> `UFSECP_ERR_VERIFY_FAIL` (`participant_id`);
+  - INTERNAL -> `UFSECP_ERR_INTERNAL` (negligible-probability events, and
+    participant_investigate when every input is consistent; a degenerate
+    signature from the CT signers -- zero s or all-zero R for the CertEq
+    signature in participant_step2 and the recovery acknowledgment in
+    recovery_ack_sign, zero s for the step1 proof of possession -- is an
+    internal error with `pmsg2_out` / `ack_sig64_out` zeroed; unreachable with
+    honest inputs);
+  - every other kind -> `UFSECP_ERR_BAD_INPUT`: DUPLICATE_HOSTPUBKEY
+    (`participant_id`, `participant_id2`), THRESHOLD_OR_COUNT, RANDOMNESS,
+    LENGTH_DOES_NOT_MATCH_PARAMS, FAULTY_PARTICIPANT (`participant_id`),
+    FAULTY_PARTICIPANT_OR_COORDINATOR (`participant_id`), FAULTY_COORDINATOR,
+    UNKNOWN_FAULTY_PARTICIPANT_OR_COORDINATOR, RECOVERY_DATA, INVALID_STATE.
+- **Per function.** hostpubkey_gen: OK / NULL_ARG / BAD_KEY. params_hash: OK /
+  NULL_ARG / BAD_PUBKEY / BAD_INPUT. participant_step1: OK / NULL_ARG /
+  BUF_TOO_SMALL / BAD_KEY / BAD_PUBKEY / BAD_INPUT / INTERNAL (degenerate
+  proof of possession). participant_step2: OK /
+  NULL_ARG / BUF_TOO_SMALL / BAD_KEY / BAD_INPUT (invdata written only for
+  UNKNOWN_FAULTY...) / INTERNAL (degenerate CertEq signature).
+  participant_finalize: OK / NULL_ARG / BUF_TOO_SMALL /
+  BAD_INPUT. participant_investigate: never OK (BAD_INPUT with the verdict,
+  NULL_ARG, INTERNAL). coordinator_step1 / coordinator_investigate: OK /
+  NULL_ARG / BUF_TOO_SMALL / BAD_PUBKEY / BAD_INPUT. coordinator_finalize: OK /
+  NULL_ARG / BUF_TOO_SMALL / BAD_INPUT. participant_recover: OK / NULL_ARG /
+  BUF_TOO_SMALL / BAD_KEY / BAD_INPUT. coordinator_recover: OK / NULL_ARG /
+  BUF_TOO_SMALL / BAD_INPUT. recovery_ack_sign: OK / NULL_ARG / BAD_KEY /
+  BAD_PUBKEY / BAD_INPUT / INTERNAL (degenerate acknowledgment signature).
+  recovery_acks_verify: OK / NULL_ARG / BAD_PUBKEY /
+  BAD_INPUT / VERIFY_FAIL. Any function may also return INTERNAL on an
+  allocation failure (outputs zeroed, a consumed state buffer zeroed).
+- **Evidence.** `audit/test_chilldkg_vectors.cpp` [N4]-[N7] and [N9] (reuse, NULL,
+  BUF_TOO_SMALL before consumption, zeroed outputs, n = SIZE_MAX/2, SIZE_MAX/2 messages,
+  forged state header, oversized state length for each of the four consuming
+  functions, NULL ctx with an oversized invdata) and every error vector through the ABI.
+
 ### 2026-12-02 - `ufsecp_bip445_*` (BIP-445 FROST signing, DRAFT spec) hostile-caller contract (paired with `include/ufsecp/ufsecp.h`)
 
 Eight new stable functions implement BIP-445 "FROST Signing Protocol for BIP340

@@ -1,5 +1,81 @@
 # Audit Changelog
 
+## 2026-12-02 - ChillDKG distributed key generation for FROST (DRAFT spec): C++ API, C ABI, reference vectors, ChillDKG -> BIP-445 end-to-end
+
+**Spec.** "ChillDKG: Distributed Key Generation for FROST", **DRAFT**, Version
+0.3.0-dev, `Requires: 445`. It is pinned to the reference implementation
+(`chilldkg_ref/`: `chilldkg.py`, `encpedpop.py`, `simplpedpop.py`, `vss.py`,
+`util.py`) and the vectors of BlockstreamResearch/bip-frost-dkg at upstream
+commit `6d02583c7c251125f88552915b70380816a6e6e6` (vectors MIT OR CC0-1.0).
+
+**Existing primitives.** The existing `frost_keygen_begin` /
+`frost_keygen_finalize` (`frost.hpp`) is a plain Feldman/Pedersen DKG with
+1-based ids, `FROST...` derivation tags, no share encryption, no proofs of
+possession, no equality certificate and no recovery data. By inspection (it
+was not driven with the vectors: none of its outputs has a ChillDKG
+counterpart), nothing in it produces ChillDKG bytes, so it is left unchanged
+and not reused. Reused as is:
+the tagged-hash midstates (`tagged_hash.hpp`, incl. TapTweak), the CT ECDH
+`ecdh_compute` (SHA-256 of the compressed shared point, the libsecp256k1
+default the reference uses), `ct::schnorr_keypair_create` +
+`ct::schnorr_sign(msg, msglen)` and the variable-length `schnorr_verify` for
+CertEq and recovery acknowledgments, and the BIP-445 output types. New because
+nothing provides it: BIP340 with the tag prefix `BIP DKG/pop message` (the
+proof of possession; `ct::schnorr_sign` hard-wires the `BIP0340/*` midstates)
+and strict compressed-point decoding (the BIP-445 helpers are file-local).
+
+**Surface.**
+- **C++.** `secp256k1::chilldkg`: HostpubkeyGen, ParamsHash,
+  ParticipantStep1 / Step2 / Finalize / Investigate, CoordinatorStep1 /
+  Finalize / Investigate, ParticipantRecover, CoordinatorRecover,
+  RecoveryAckSign, RecoveryAcksVerify. Inputs are byte encodings only. Every
+  error names the reference exception (StatusName), its culprit
+  (participant_id / participant_id2) and the reference message; checks run in
+  the reference's order.
+- **States.** ParticipantState1 / ParticipantState2 / CoordinatorState /
+  InvestigationData are versioned opaque blobs (magic `CDS1` / `CDS2` / `CDSC` /
+  `CDSI`), single use: the consuming call erases them on every path, a reuse
+  is `InvalidState`.
+- **C ABI.** Thirteen functions, `ufsecp_chilldkg_*` (count 181 -> 194), plus
+  `ufsecp_chilldkg_fault` and the `UFSECP_CHILLDKG_*` length macros. Each is a
+  NULL / count / capacity gate followed by the engine. The context error
+  message is the reference message (or the exception class name); outputs are
+  zeroed on every failure; consumed state buffers are zeroed on every path.
+- **Build.** Built in the `SECP256K1_BUILD_FROST` source set; the CAAS row sits
+  under `SECP256K1_HAS_FROST`.
+
+**CT/VT boundary.**
+- Constant-time: everything that touches the host secret key, the session
+  randomness, the derived seed / aux randomness / encryption nonce, the VSS
+  coefficients, the shares (own, received, summed, tweaked, partial), the ECDH
+  outputs and pads, and the secret states. The host key uses
+  `parse_bytes_strict_nonzero`; products use `ct::generator_mul` /
+  `ct::scalar_mul` / `ct::scalar_add` / `ct::scalar_sub` / `ct::scalar_cneg`
+  and the CT ECDH; every secret copy is erased on every return path.
+- Variable-time (public inputs): params validation / hash, commitment sums,
+  pubshares, proof-of-possession and certificate verification, the whole
+  coordinator, CoordinatorRecover and RecoveryAcksVerify.
+- Known declassification: a share equal to zero (probability ~2^-256) is
+  mapped to the point at infinity by an explicit branch before the comparison
+  `share * G == pubshare`.
+
+**Evidence.** `audit/test_chilldkg_vectors.cpp` (module `chilldkg_vectors`,
+advisory=false): all 471 cases of the 12 vector files; 441 run through both
+APIs (byte-exact outputs, exact exception kind / culprit / message), the 30
+fixed-size inputValidation cases are ruled out by the types and asserted to be
+exactly that. Negatives: tampered share -> investigate blames the right
+participant; tampered certificate; wrong params; reused states; NULL args /
+BUF_TOO_SMALL before consumption; zeroed outputs; hostile lengths; an oversized
+caller state length (above the largest valid state, t = n = 128) is rejected
+before any allocation with INVALID_STATE and the caller buffer zeroed. End-to-end:
+ChillDKG n=3, t=2 -> `bip445::ValidateThresholdInfo` -> BIP-445 signing by
+every 2-subset -> `schnorr_verify` / `ufsecp_schnorr_verify`; recover
+reproduces every secret share. Degenerate signatures: a zero s or an all-zero
+R from the CT BIP340 signer (CertEq signature, recovery acknowledgment), or a
+zero s from the proof-of-possession signer, is an internal error
+(`UFSECP_ERR_INTERNAL`, outputs zeroed); unreachable with honest inputs, so no
+vector exercises it. No performance claim.
+
 ## 2026-12-02 - BIP-445 FROST signing for BIP340 (DRAFT spec): conformance of the existing FROST, C++ API, C ABI, reference vectors
 
 **Spec.** BIP 445 "FROST Signing Protocol for BIP340 Signatures", **DRAFT**,

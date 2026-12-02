@@ -650,6 +650,13 @@ operation recorded by the graph.
 | `ufsecp_bip39_generate` | `bip39_generate(strength)` |
 | `ufsecp_bip39_to_seed` | `PBKDF2-SHA512(mnemonic, passphrase)` |
 | `ufsecp_btc_message_sign` | `btc_message_sign(msg, sk)` |
+| `ufsecp_chilldkg_hostpubkey_gen` | `chilldkg::HostpubkeyGen(hostseckey)` |
+| `ufsecp_chilldkg_participant_finalize` | `chilldkg::ParticipantFinalize(state2: secshare)` |
+| `ufsecp_chilldkg_participant_investigate` | `chilldkg::ParticipantInvestigate(invdata: secshare, pads)` |
+| `ufsecp_chilldkg_participant_recover` | `chilldkg::ParticipantRecover(hostseckey)` |
+| `ufsecp_chilldkg_participant_step1` | `chilldkg::ParticipantStep1(hostseckey, random)` |
+| `ufsecp_chilldkg_participant_step2` | `chilldkg::ParticipantStep2(hostseckey, aux_rand)` |
+| `ufsecp_chilldkg_recovery_ack_sign` | `chilldkg::RecoveryAckSign(hostseckey, aux_rand)` |
 | `ufsecp_coin_hd_derive` | `coin_hd_derive(coin, xprv, path)` |
 | `ufsecp_ecdh` | `ct::detail::scalar_mul_jacobian + point_to_compressed33 + SHA256` |
 | `ufsecp_ecdh_raw` | `ct::detail::scalar_mul_jacobian + point_to_x32` |
@@ -797,7 +804,7 @@ The OpenCL CT layer mirrors the CUDA CT implementation with OpenCL-native barrie
 - `value_barrier()` via inline OpenCL `asm volatile` or volatile loads
 - Branchless masks and conditional moves on all secret-dependent paths
 - CT scalar multiplication with fixed iteration count (GLV + signed-digit)
-- Audited via `opencl_audit_runner` ( 496 modules including CT sections)
+- Audited via `opencl_audit_runner` ( 497 modules including CT sections)
 
 ### Metal CT Layer
 
@@ -810,7 +817,7 @@ src/metal/shaders/
 The Metal CT layer uses Metal Shading Language (MSL) with:
 - `value_barrier()` via threadgroup memory fence pattern
 - Identical algorithms to CUDA/OpenCL CT layers
-- Audited via `metal_audit_runner` ( 496 modules including CT sections)
+- Audited via `metal_audit_runner` ( 497 modules including CT sections)
 
 ---
 
@@ -1071,8 +1078,8 @@ fixed iteration counts. All three GPU backends implement identical CT algorithms
 
 The GPU CT layers are tested via:
 - **CUDA**: `test_ct_smoke` (9 functional tests) + GPU audit runner (Section S6: CT Analysis)
-- **OpenCL**: `opencl_audit_runner` ( 496 modules including CT signing + CT ZK sections)
-- **Metal**: `metal_audit_runner` ( 496 modules including CT signing + CT ZK sections)
+- **OpenCL**: `opencl_audit_runner` ( 497 modules including CT signing + CT ZK sections)
+- **Metal**: `metal_audit_runner` ( 497 modules including CT signing + CT ZK sections)
 
 ### 5. Experimental Protocols
 

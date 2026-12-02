@@ -1782,6 +1782,87 @@ C ABI: [`ufsecp_bip445_*`](#c-abi-bip445).
 
 ---
 
+### ChillDKG Distributed Key Generation for FROST (`secp256k1/chilldkg.hpp`) — DRAFT spec
+
+Spec-exact "ChillDKG: Distributed Key Generation for FROST" (`Requires: 445`).
+The specification is a **DRAFT**: Version 0.3.0-dev, with the reference
+`chilldkg_ref/` and vectors of BlockstreamResearch/bip-frost-dkg at commit
+`6d02583c7c251125f88552915b70380816a6e6e6`. Namespace `secp256k1::chilldkg`.
+It includes every layer the protocol needs: VSS commitments and share
+verification, SimplPedPop (proofs of possession), EncPedPop (ECDH-pad
+encryption of the shares), the CertEq certificate and the spec's message and
+recovery-data serializations. Built with `SECP256K1_BUILD_FROST`.
+
+```cpp
+namespace secp256k1::chilldkg {
+struct SessionParams { std::vector<HostPubkey> hostpubkeys; uint32_t t; };
+struct ThresholdInfo { uint32_t t; PlainPk thresh_pk; std::vector<PlainPk> pubshares; };
+// Opaque single-use states (byte blobs, erased on destruction / consumption)
+struct ParticipantState1; struct ParticipantState2; struct CoordinatorState; struct InvestigationData;
+
+Error HostpubkeyGen(const HostSeckey& hostseckey, HostPubkey& hostpubkey_out);
+Error ParamsHash(const SessionParams& params, Bytes32& hash_out);
+Error ParticipantStep1(const HostSeckey&, const SessionParams&, const Bytes32& random,
+                       ParticipantState1& state1_out, Bytes& pmsg1_out);
+Error ParticipantStep2(const HostSeckey&, ParticipantState1& state1 /*consumed*/,
+                       const Bytes& cmsg1, const Bytes32& aux_rand,
+                       ParticipantState2& state2_out, Signature& pmsg2_out,
+                       InvestigationData* inv_out);
+Error ParticipantFinalize(ParticipantState2& state2 /*consumed*/, const Bytes& cmsg2,
+                          Bytes32& secshare_out, ThresholdInfo& info_out,
+                          Bytes& recovery_data_out);
+Error ParticipantInvestigate(InvestigationData& inv /*consumed*/, const Bytes& cinv);
+Error CoordinatorStep1(const std::vector<Bytes>& pmsgs1, const SessionParams&,
+                       CoordinatorState& state_out, Bytes& cmsg1_out);
+Error CoordinatorFinalize(CoordinatorState& state /*consumed*/,
+                          const std::vector<Signature>& pmsgs2, Bytes& cmsg2_out,
+                          ThresholdInfo& info_out, Bytes& recovery_data_out);
+Error CoordinatorInvestigate(const std::vector<Bytes>& pmsgs1, const SessionParams&,
+                             std::vector<Bytes>& cinvs_out);
+Error ParticipantRecover(const HostSeckey&, const Bytes& recovery_data,
+                         Bytes32& secshare_out, ThresholdInfo& info_out, SessionParams& params_out);
+Error CoordinatorRecover(const Bytes& recovery_data, ThresholdInfo& info_out,
+                         SessionParams& params_out);
+Error RecoveryAckSign(const HostSeckey&, const Bytes& recovery_data, const SessionParams&,
+                      const Bytes32& aux_rand, Signature& ack_out);
+Error RecoveryAcksVerify(const Bytes& recovery_data, const SessionParams&,
+                         const std::vector<Signature>& ack_sigs);
+const char* StatusName(Status);
+}
+```
+
+Every `Error` names the reference exception (`StatusName()`:
+`HostSeckeyError`, `InvalidHostPubkeyError`, `DuplicateHostPubkeyError`,
+`ThresholdOrCountError`, `RandomnessError`, `LengthDoesNotMatchParamsError`,
+`FaultyParticipantError`, `FaultyParticipantOrCoordinatorError`,
+`FaultyCoordinatorError`, `UnknownFaultyParticipantOrCoordinatorError`,
+`RecoveryDataError`, `InvalidRecoveryAckError`), the culprit
+(`participant_id`, and `participant_id2` for duplicates) and the reference's
+message. Checks run in the reference's order. Two implementation kinds:
+`InvalidState` (a malformed or already consumed state) and `Internal`
+(negligible-probability events; also ParticipantInvestigate when every input
+is consistent).
+
+On `UnknownFaultyParticipantOrCoordinatorError` from `ParticipantStep2`,
+`*inv_out` holds the investigation data; with the coordinator's message from
+`CoordinatorInvestigate`, `ParticipantInvestigate` names the faulty party.
+
+The output feeds BIP-445 directly: `thresh_pk` / `pubshares` are
+`bip445::PlainPk`, the secret share is a `bip445::Bytes32` and participant ids
+are the same 0-based ids.
+
+- Constant-time in the secrets (host secret key, randomness, VSS coefficients,
+  shares, ECDH pads, secret states); every secret copy is erased on every
+  return path. The coordinator side and all verification are variable-time.
+- Inputs are byte encodings only; every point is decoded strictly; every
+  length is checked against (t, n). On failure every output is zero / empty.
+- The spec requires the caller to keep the host secret key after
+  `ParticipantStep2` (it is needed for recovery).
+
+C ABI: [`ufsecp_chilldkg_*`](#c-abi-chilldkg).
+
+---
+
 ### Bulletproof Range Proof
 
 Proves committed value is in [0, 2^64) without revealing the value. Based on
@@ -3044,6 +3125,48 @@ Constant-time: nonce_gen, sign and deterministic_sign. The other functions are
 variable-time over public inputs. Evidence: CAAS module `bip445_vectors`
 (`audit/test_bip445_vectors.cpp`), which runs every case of the 7 reference
 vector files through this ABI and the C++ API.
+
+<a id="c-abi-chilldkg"></a>
+### ChillDKG Distributed Key Generation for FROST (DRAFT spec)
+
+Spec-exact ChillDKG, Version 0.3.0-dev (DRAFT), reference and vectors of
+BlockstreamResearch/bip-frost-dkg at commit
+`6d02583c7c251125f88552915b70380816a6e6e6`. Messages, the recovery data and
+the investigation messages are the spec's byte serializations; their lengths
+are the `UFSECP_CHILLDKG_*_LEN` macros (`PMSG1_LEN(t, n) = 33t + 32n + 97`,
+`PMSG2_LEN = 64`, `CMSG1_LEN(t, n) = 162n + 33(t-1)`, `CMSG2_LEN(n) = 64n`,
+`CINV_LEN(n) = 65n`, `RECOVERY_DATA_LEN(t, n) = 4 + 33t + 162n`; states:
+`STATE1_LEN(n)`, `STATE2_LEN(t, n)`, `CSTATE_LEN(t, n)`, `INVDATA_LEN(n)`).
+Session parameters are `hostpubkeys33` (n * 33 bytes, compressed) and `t`.
+
+| Function | Signature |
+|----------|-----------|
+| `ufsecp_chilldkg_hostpubkey_gen` | `(ctx, hostseckey32, hostpubkey33_out) -> error_t` |
+| `ufsecp_chilldkg_params_hash` | `(ctx, hostpubkeys33, n, t, params_hash32_out, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_participant_step1` | `(ctx, hostseckey32, hostpubkeys33, n, t, random32, state1_out, state1_len, pmsg1_out, pmsg1_len, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_participant_step2` | `(ctx, hostseckey32, state1 /*consumed*/, state1_len, cmsg1, cmsg1_len, aux_rand32, state2_out, state2_len, pmsg2_out64, invdata_out*, invdata_len, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_participant_finalize` | `(ctx, state2 /*consumed*/, state2_len, cmsg2, cmsg2_len, secshare32_out, thresh_pk33_out, pubshares33_out, pubshares_len, recovery_data_out, recovery_data_len, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_participant_investigate` | `(ctx, invdata /*consumed*/, invdata_len, cinv, cinv_len, fault_out*) -> error_t` (never OK) |
+| `ufsecp_chilldkg_coordinator_step1` | `(ctx, hostpubkeys33, n, t, pmsgs1, pmsg1_lens, n_pmsgs1, cstate_out, cstate_len, cmsg1_out, cmsg1_len, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_coordinator_finalize` | `(ctx, cstate /*consumed*/, cstate_len, pmsgs2, n_pmsgs2, cmsg2_out, cmsg2_len, thresh_pk33_out, pubshares33_out, pubshares_len, recovery_data_out, recovery_data_len, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_coordinator_investigate` | `(ctx, hostpubkeys33, n, t, pmsgs1, pmsg1_lens, n_pmsgs1, cinvs_out, cinvs_len, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_participant_recover` | `(ctx, hostseckey32, recovery_data, recovery_data_len, secshare32_out, t_out, thresh_pk33_out, pubshares33_out, pubshares_len, hostpubkeys33_out, hostpubkeys_len, n_out, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_coordinator_recover` | `(ctx, recovery_data, recovery_data_len, t_out, thresh_pk33_out, pubshares33_out, pubshares_len, hostpubkeys33_out, hostpubkeys_len, n_out, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_recovery_ack_sign` | `(ctx, hostseckey32, recovery_data, recovery_data_len, hostpubkeys33, n, t, aux_rand32, ack_sig64_out, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_recovery_acks_verify` | `(ctx, recovery_data, recovery_data_len, hostpubkeys33, n, t, ack_sigs64, n_acks, fault_out*) -> error_t` |
+
+Errors: the context error message is the reference's message (or the
+exception class name); `fault_out` (`ufsecp_chilldkg_fault { kind,
+participant_id, participant_id2 }`, optional) reports the exception kind
+(`UFSECP_CHILLDKG_FAULT_*`) and the culprit. HOSTSECKEY -> `BAD_KEY`,
+INVALID_HOSTPUBKEY -> `BAD_PUBKEY`, INVALID_RECOVERY_ACK -> `VERIFY_FAIL`,
+INTERNAL -> `INTERNAL`, every other kind -> `BAD_INPUT`. States are single
+use: the consuming function zeroes the caller's buffer on every path after an
+up-front `BUF_TOO_SMALL` capacity check. Every output is zeroed first, so it
+holds zeros after any failure. Constant-time: hostpubkey_gen, the participant
+functions, participant_recover and recovery_ack_sign. Evidence: CAAS module
+`chilldkg_vectors` (`audit/test_chilldkg_vectors.cpp`), which runs every case
+of the 12 reference vector files through this ABI and the C++ API.
 
 <a id="c-abi-adaptor"></a>
 ### Adaptor Signatures

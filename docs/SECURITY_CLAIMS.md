@@ -2,6 +2,84 @@
 
 **UltrafastSecp256k1 v4.7.0** -- FAST / CT Dual-Layer Architecture (CPU + GPU)
 
+### 2026-12-02 - ChillDKG distributed key generation for FROST (DRAFT spec) in the C++ API and the C ABI
+
+`secp256k1::chilldkg` (`src/cpu/include/secp256k1/chilldkg.hpp`,
+`src/cpu/src/chilldkg.cpp`) and the C ABI `ufsecp_chilldkg_*` (13 functions)
+implement "ChillDKG: Distributed Key Generation for FROST" (`Requires: 445`).
+That specification is a **DRAFT**: Version 0.3.0-dev, with the reference
+implementation and vectors of BlockstreamResearch/bip-frost-dkg at upstream
+commit `6d02583c7c251125f88552915b70380816a6e6e6`. The tags (`BIP DKG/params_hash`,
+`.../encpedpop seed`, `.../simplpedpop aux`, `.../encpedpop secnonce`,
+`.../vss coeffs`, `.../encpedpop ecdh`, `.../encaps_multi self_pad`, the
+`BIP DKG/pop message` BIP340 tag prefix), the CertEq / recovery-ack message
+prefixes, every serialization and every check come from that commit, and they
+will follow the spec if it changes. The output (threshold public key,
+pubshares, secret share, 0-based ids) is the input of `secp256k1::bip445`.
+
+**Claim (constant-time in the secrets):** HostpubkeyGen, ParticipantStep1,
+ParticipantStep2, ParticipantFinalize, ParticipantInvestigate,
+ParticipantRecover and RecoveryAckSign are constant-time in the secrets:
+- the host secret key is parsed with `Scalar::parse_bytes_strict_nonzero`;
+- the session randomness, the host key used as seed / self-pad key and the
+  derived seed, aux randomness and encryption nonce enter only SHA-256;
+- the VSS coefficients, the shares (`f(i+1)` by Horner), the encrypted shares,
+  the decrypted / summed / tweaked share and the partial shares use only
+  `ct::scalar_mul` / `ct::scalar_add` / `ct::scalar_sub`;
+- commitments and nonces use `ct::generator_mul`; the ECDH pads use the CT
+  `ecdh_compute`; the proof of possession is BIP340 with `ct::scalar_cneg` for
+  both parity negations; CertEq signatures and recovery acknowledgments use
+  `ct::schnorr_sign`;
+- a degenerate signature is an internal error, never a success: a zero s or
+  an all-zero R from `ct::schnorr_sign` (CertEq signature, recovery
+  acknowledgment) and a zero s from the proof-of-possession signer are
+  detected without data-dependent branches (`ct::scalar_is_zero`, OR-accumulated
+  R bytes) and reported as `Internal` / `UFSECP_ERR_INTERNAL` with the
+  signature output zeroed (unreachable with honest inputs);
+- every secret copy is erased on every return path.
+
+**Claim (single-use states, fail-closed outputs):** every participant /
+coordinator state and the investigation data is consumed (erased) by its one
+consuming call on every path, success or failure, in C++ and in the C ABI
+(where the caller's buffer is zeroed; the ABI's up-front
+`UFSECP_ERR_BUF_TOO_SMALL` capacity check is the one return that leaves the
+state intact, so the caller can retry); a reuse is rejected
+(`InvalidState` / `UFSECP_CHILLDKG_FAULT_INVALID_STATE`). A declared state
+length above the largest valid state (t = n = 128) is rejected before any
+allocation, with the buffer zeroed; an allocation failure while copying a
+state zeroes the caller's buffer and returns `UFSECP_ERR_INTERNAL`, so no
+exception crosses the C boundary. Every output is zeroed or cleared on every
+failure.
+
+**Claim (blame):** every error names the reference's exception and culprit
+exactly as the reference does (participant / coordinator / suspect, the
+duplicate pair, the invalid recovery acknowledgment), verified against every
+error vector.
+
+**Claim (variable-time by design):** params validation and ParamsHash, the
+coordinator (CoordinatorStep1 / Finalize / Investigate), proof-of-possession
+and certificate verification, CoordinatorRecover and RecoveryAcksVerify take
+public inputs only and are variable-time (CT-VERIFY). The C++ API takes only
+byte encodings, never `fast::Point`; every point is decoded strictly, so no
+off-curve point reaches a multiplication by a secret. Every length is checked
+against (t, n); the recovery data's 4-byte `t` is checked in 64-bit, never
+truncated.
+
+**Non-claims (spec semantics):**
+- `random32` for participant_step1 must be fresh; an all-zero value is
+  rejected (RandomnessError) but other bad randomness cannot be detected.
+- The spec requires that the host secret key is NOT erased after
+  participant_step2, because recovery needs it; the library never erases the
+  caller's key.
+- ParticipantState2 and the investigation data contain the secret share /
+  decryption pads; a caller that copies them must protect and erase the copies.
+- A zero share (probability ~2^-256) is handled by an explicit branch.
+- No performance claim.
+
+Validation: `audit/test_chilldkg_vectors.cpp` (module `chilldkg_vectors`,
+advisory=false): every case of the 12 vector files through both APIs, negative
+fixtures and ChillDKG -> BIP-445 -> `schnorr_verify` end-to-end.
+
 ### 2026-12-02 - BIP-445 FROST signing for BIP340 (DRAFT spec) in the C++ API and the C ABI
 
 `secp256k1::bip445` (`src/cpu/include/secp256k1/bip445.hpp`,

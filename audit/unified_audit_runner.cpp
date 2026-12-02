@@ -153,6 +153,7 @@ int test_musig2_bip327_vectors_run();
 int test_bip374_dleq_vectors_run();   // BIP-374 DLEQ official vectors (ZK module)
 int test_schnorr_halfagg_vectors_run();   // Schnorr half-aggregation DRAFT-spec vectors (Pippenger module)
 int test_bip445_vectors_run();   // BIP-445 FROST signing DRAFT-spec vectors (FROST module)
+int test_chilldkg_vectors_run(); // ChillDKG DRAFT-spec vectors + E2E into BIP-445 (FROST module)
 
 // ============================================================================
 // Forward declarations -- Cross-ABI / FFI round-trip tests
@@ -967,6 +968,11 @@ static const AuditModule ALL_MODULES[] = {
     // (DRAFT v0.12.1, reference @ba299bad) via C++ and C ABI incl. error
     // culprits + negative fixtures + trusted-dealer end-to-end.
     { "bip445_vectors", "BIP-445 FROST signing DRAFT-spec vectors (C++ + C ABI), negative fixtures and end-to-end", "standard_vectors", test_bip445_vectors_run, false },
+    // advisory=false: CPU-only. Every case of the 12 ChillDKG vector files
+    // (DRAFT v0.3.0-dev, BlockstreamResearch/bip-frost-dkg @6d02583c) via C++
+    // and C ABI incl. error culprits + negative fixtures + ChillDKG (n=3,
+    // t=2) -> BIP-445 signing by every 2-subset -> schnorr_verify.
+    { "chilldkg_vectors", "ChillDKG DRAFT-spec vectors (C++ + C ABI), negative fixtures and ChillDKG->BIP-445 end-to-end", "standard_vectors", test_chilldkg_vectors_run, false },
 #endif // SECP256K1_HAS_FROST
 
     // ===================================================================

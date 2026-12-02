@@ -1862,6 +1862,14 @@ def populate_edges(cur: sqlite3.Cursor):
             'src/cpu/src/bip445.cpp',
             'src/cpu/src/impl/ufsecp_bip445.cpp',
         ],
+        # ChillDKG (DRAFT v0.3.0-dev @6d02583c): every case of the 12 reference
+        # vector files through the C++ engine and the C ABI wrapper, negative
+        # fixtures and ChillDKG -> BIP-445 -> schnorr_verify end-to-end
+        'chilldkg_vectors': [
+            'src/cpu/src/chilldkg.cpp',
+            'src/cpu/src/impl/ufsecp_chilldkg.cpp',
+            'src/cpu/src/bip445.cpp',
+        ],
     }
     for test, files in test_coverage.items():
         for f in files:
@@ -2304,6 +2312,22 @@ def populate_abi_routing(cur: sqlite3.Cursor):
         ('ufsecp_bip445_deterministic_sign', 'bip445::DeterministicSign(secshare, aux_rand)', 'ct', 0),
         ('ufsecp_bip445_partial_sig_verify', 'bip445::PartialSigVerify(psig)', 'fast', 0),
         ('ufsecp_bip445_partial_sig_agg', 'bip445::PartialSigAgg(psigs)', 'fast', 0),
+        # ChillDKG (DRAFT spec): CT in the host secret key, randomness, VSS
+        # coefficients, shares, ECDH pads and the secret states; the coordinator
+        # side, params, recovery of public data and ack verification are public
+        ('ufsecp_chilldkg_hostpubkey_gen', 'chilldkg::HostpubkeyGen(hostseckey)', 'ct', 0),
+        ('ufsecp_chilldkg_params_hash', 'chilldkg::ParamsHash(params)', 'fast', 0),
+        ('ufsecp_chilldkg_participant_step1', 'chilldkg::ParticipantStep1(hostseckey, random)', 'ct', 0),
+        ('ufsecp_chilldkg_participant_step2', 'chilldkg::ParticipantStep2(hostseckey, aux_rand)', 'ct', 0),
+        ('ufsecp_chilldkg_participant_finalize', 'chilldkg::ParticipantFinalize(state2: secshare)', 'ct', 0),
+        ('ufsecp_chilldkg_participant_investigate', 'chilldkg::ParticipantInvestigate(invdata: secshare, pads)', 'ct', 0),
+        ('ufsecp_chilldkg_coordinator_step1', 'chilldkg::CoordinatorStep1(pmsgs1)', 'fast', 0),
+        ('ufsecp_chilldkg_coordinator_finalize', 'chilldkg::CoordinatorFinalize(pmsgs2)', 'fast', 0),
+        ('ufsecp_chilldkg_coordinator_investigate', 'chilldkg::CoordinatorInvestigate(pmsgs1)', 'fast', 0),
+        ('ufsecp_chilldkg_participant_recover', 'chilldkg::ParticipantRecover(hostseckey)', 'ct', 0),
+        ('ufsecp_chilldkg_coordinator_recover', 'chilldkg::CoordinatorRecover(recovery_data)', 'fast', 0),
+        ('ufsecp_chilldkg_recovery_ack_sign', 'chilldkg::RecoveryAckSign(hostseckey, aux_rand)', 'ct', 0),
+        ('ufsecp_chilldkg_recovery_acks_verify', 'chilldkg::RecoveryAcksVerify(ack_sigs)', 'fast', 0),
         # Wallet / Coins
         ('ufsecp_coin_address', 'coin_address(coin, pubkey)', 'fast', 0),
         ('ufsecp_coin_address_validate', 'coin_address_validate(coin, addr)', 'fast', 0),
