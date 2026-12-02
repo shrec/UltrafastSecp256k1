@@ -1,5 +1,19 @@
 # Audit Changelog
 
+## 2026-12-02 - CWD-independence probe directory chosen outside any source tree
+
+`regression_audit_source_root_cwd_independence` [1] chdirs to
+`temp_directory_path()/ufsecp_cwd_independence_probe` and asserts that the
+old CWD-only walk-up cannot find `src/cpu/src/ct_sign.cpp`. When `TMPDIR` points
+inside a checkout, the walk-up legitimately reaches the tree and [1] fails for a
+reason it does not test. Measured: a sandboxed host-validation stage whose
+build tree lives under `<repo>/.aiworkhub/runtime` failed the module twice
+(rc=1, 15-28 ms) while the same binary passed when rerun by hand, and
+`TMPDIR=<repo>/out/...` reproduces the [1] failure (6/7). The probe now takes the first base
+among `temp_directory_path()`, `/tmp` and `/var/tmp` with no source tree among
+its ancestors. Verified: 7/7 standalone and a memory_safety section pass with
+`TMPDIR` inside the repo, with `TMPDIR=/tmp` and with the default.
+
 ## 2026-12-02 - Advisory ceiling 61 -> 64; canonical module counts regenerated
 
 The 4.7.0-wave CAAS entry below added three advisory=true modules without
