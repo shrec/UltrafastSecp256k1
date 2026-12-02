@@ -548,7 +548,7 @@ jobs:
   verdict:
     name: Audit Verdict
     needs: [linux-gcc, linux-clang, windows-msvc]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: always()
     outputs:
       linux_gcc_artifact_id: ${{ needs.linux-gcc.outputs.audit_artifact_id }}
