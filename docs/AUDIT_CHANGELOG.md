@@ -1,5 +1,117 @@
 # Audit Changelog
 
+## 2026-12-01 - Metal CT signers reject a zero key; GPU opaque ECDSA scalars load like the CPU
+
+**Surface.** `src/metal/shaders/secp256k1_ct_sign.h` (`ct_ecdsa_sign_metal`,
+`ct_ecdsa_sign_recoverable_metal`, `ct_schnorr_sign_metal`),
+`src/metal/shaders/secp256k1_extended.h` (`ecdsa_sign_kernel`,
+`schnorr_sign_kernel`), and the opaque ECDSA scalar parse
+`lbtc_parse_opaque_scalar` in `src/gpu/src/gpu_backend_cuda.cu`,
+`src/opencl/kernels/secp256k1_extended.cl` and
+`src/metal/shaders/secp256k1_kernels.metal`. These are the two defects the
+modules in the entry below detected.
+
+**Finding 1: Metal CT signers accepted d = 0.** None of the three Metal CT
+signers tested the private key. `ct_schnorr_sign_metal` returned `true`
+unconditionally, so a zero key produced a "signature" with P = O and a success
+flag. `regression_gpu_ct_signer_zero_key` ZK-1 failed for all three (54/57).
+
+**Fix 1.** Each Metal CT signer now computes CT masks for d == 0, the nonce
+(k == 0 / k' == 0), r == 0 (R.x == 0 for BIP-340) and s == 0. It folds them
+into one final verdict, `if ((d_zero | k_zero | r_zero | s_zero) != 0u) return
+false;`, with no secret-dependent branch before it. This mirrors the OpenCL
+`ct_schnorr_sign_impl` verdict. When any mask is set, the outputs are CT-selected
+to zero (ECDSA r/s/recid; BIP-340 all 64 bytes). The recoverable signer's early
+`if (scalar256_is_zero(k)) return false;` became a mask. Secret temporaries
+(k, k^-1, r*d, the s accumulator, the BIP-340 adjusted key, t, nonce input,
+nonce hash and s bytes) are overwritten on every path. Kernel callers:
+- `ecdsa_sign_batch` and `schnorr_sign_batch` (`secp256k1_kernels.metal`)
+  already stored the verdict as the slot flag and zeroed the 64-byte output on
+  failure.
+- `ecdsa_sign_kernel` / `schnorr_sign_kernel` (`secp256k1_extended.h`) copied an
+  unwritten `sig` out on failure. They now zero it (GPU guardrail 9).
+
+The `extended.h` wrappers `ecdsa_sign`, `schnorr_sign` and
+`ecdsa_sign_recoverable` already rejected d = 0 before calling the CT signer.
+Metal is compiled by the macOS CI only.
+
+**Finding 2: GPU opaque ECDSA verify rejected rows the CPU accepts.**
+`ufsecp_gpu_ecdsa_verify_opaque_rows` and `ufsecp_gpu_ecdsa_verify_lbtc_columns`
+loaded each opaque little-endian scalar and rejected any raw value >= n. The CPU
+oracle (`parse_ecdsa_opaque_entry` -> `opaque_scalar_le` -> `Scalar::from_limbs`)
+reduces it by one subtraction of n.
+- Direction: the GPU is stricter, a false reject. The CPU accepts an opaque
+  r = x(R) with x(R) in [n, p).
+- Measured on CUDA (RTX 5060 Ti): `gpu_ecdsa_verify_rx_above_order` was 108
+  passed / 8 failed. All 8 failures were GRX-2 opaque rows and columns of kind
+  "r = x(R) (not reduced)".
+- OpenCL and Metal used the same reject-if->=-n parse.
+- libsecp256k1 accepts the same row. With 4x64 or 8x32 scalars it memcpy-loads
+  the opaque r and then compares x(R) with that raw value, where x(R) is in
+  [n, p).
+
+**Fix 2.** All three backends' `lbtc_parse_opaque_scalar` now load the limbs,
+subtract n once if the value is >= n (2^256 < 2n), and reject zero after the
+reduction. A raw r or s equal to n therefore reduces to 0 and is still rejected.
+The compact parse paths (`lbtc_parse_compact_scalar`, collect, recover) keep
+their strict r, s < n contract.
+
+| Item | Module | Before | After |
+|------|--------|--------|-------|
+| Metal CT signers, d = 0 | `regression_gpu_ct_signer_zero_key` ZK-1 | 54/57 (three Metal signers "ACCEPTS d == 0") | each Metal signer's zero mask reaches the final verdict |
+| GPU opaque r >= n | `gpu_ecdsa_verify_rx_above_order` GRX-2 | CUDA: 8 opaque row/column mismatches against the CPU opaque oracle | the opaque parse reduces mod n like the CPU; the host CUDA/OpenCL run decides |
+
+## 2026-12-01 - Permanent CAAS modules for the 4.7.0-wave GPU and CPU fixes
+
+**Surface.** GPU CT point layer and signers (OpenCL / Metal / CUDA), GPU ECDSA
+verify x-compare, Metal pipeline handling, CPU lane-parallel field arithmetic
+and CPU-feature dispatch. Several fixes in v4.6.2..dev landed with device-only
+checks (`opencl_audit_runner`, `gpu_audit_runner`, `metal_extended_test.mm`)
+or unit tests outside CAAS. Each one now has a module wired into
+`unified_audit_runner` and a standalone CTest target. No production code changed.
+
+New modules:
+- `regression_gpu_ct_glv_split_mixed_add` (ct_analysis, advisory=false,
+  `audit/test_regression_gpu_ct_glv_split_mixed_add.cpp`).
+- `regression_gpu_ct_signer_zero_key` (ct_analysis, advisory=false,
+  `audit/test_regression_gpu_ct_signer_zero_key.cpp`).
+- `regression_ecdsa_verify_rx_above_order` (differential, advisory=false,
+  `audit/test_regression_ecdsa_verify_rx_above_order.cpp`; the shim half RX-5 is
+  compiled into the standalone target when the shim is built).
+- `gpu_ecdsa_verify_rx_above_order` (differential, advisory=true, returns 77
+  with no GPU, `audit/test_gpu_ecdsa_verify_rx_above_order.cpp`).
+- `gpu_metal_bch_schnorr_unsupported` (differential, advisory=true, Metal
+  Paravirtual only, returns 77 elsewhere,
+  `audit/test_gpu_metal_bch_schnorr_unsupported.cpp`).
+- `lanes_field_differential` (differential, advisory=false,
+  `audit/test_lanes_field_differential.cpp`).
+- `gpu_generator_mul_glv_boundary` (differential, advisory=true, returns 77
+  with no GPU, `audit/test_gpu_generator_mul_glv_boundary.cpp`).
+
+Extended: `regression_metal_buffer_binding_order` gains MBB-5 and MBB-6.
+
+| Item | Module | Assertion | Pre-fix behaviour that fails it |
+|------|--------|-----------|---------------------------------|
+| CT mixed add P + (-P), OpenCL/Metal | `regression_gpu_ct_glv_split_mixed_add` MA-1, MA-2 | `ct_point_add_mixed`: `neg_point = h_zero & ~rr_zero & ~p.inf & ~q.inf`, canonical O CT-moved in under it, ORed into the final flag, no branch; CUDA flags Z3 == 0 | Pre-fix body has no `neg_point` and sets `infinity = p.inf & q.inf`: the embedded pre-fix bodies fail MA-1 (NC rows). Device check (not CAAS): `opencl_audit_runner` `ct_add_mixed_neg`. |
+| CT GLV split, OpenCL/Metal | `regression_gpu_ct_glv_split_mixed_add` GS-1..3; `gpu_generator_mul_glv_boundary` GGB-1 | Constants (g1, g2, -b1, -b2, lambda) equal the CPU's; body is the rounded Babai split; the split emulated with each backend's constants equals CPU `ct_glv_decompose` with halves < 2^128 on 0, 1, 2, 3, n-1, n-2, lambda, lambda +- 1, -lambda, 2^127, 2^128 - 1, 2^128, 2^128 + 1, (n-1)/2, (n+1)/2, a + b*lambda with \|a\|, \|b\| ~ 2^127 in all sign pairs, and 2048 seeded scalars. GGB-1: `ufsecp_gpu_generator_mul_batch` == `ufsecp_pubkey_create` on the same boundary scalars (minus 0) plus 512 full-range seeded scalars, every backend; it runs the CT k*G kernel on CUDA and Metal and the windowed one on OpenCL | Stub `k1 = k, k2 = 0`: fails GS-2 and, at k = lambda, \|k1\| ~ 2^254 fails GS-3 (NC rows); on Metal the stub split gives a wrong k*G, so GGB-1 fails at runtime (macOS CI). A one-bit change in g2 fails GS-1/GS-3. Device check: `ct_glv_scalar_mul`. |
+| CT signer rejects d = 0 | `regression_gpu_ct_signer_zero_key` ZK-1 | Each GPU signer that a batch-sign kernel calls tests the key for zero, and the test reaches the return value. The scan covers the CT signers, the OpenCL `extended.cl` and CUDA library signers, and the recoverable variants | The pre-fix OpenCL `ct_schnorr_sign_impl` verdict `(k_zero \| s_zero \| r_zero)` fails ZK-1 (NC row). **Fails on current dev for Metal**: `ct_ecdsa_sign_metal`, `ct_ecdsa_sign_recoverable_metal` and `ct_schnorr_sign_metal` (`src/metal/shaders/secp256k1_ct_sign.h`) never test `priv`. `ecdsa_sign_batch` / `schnorr_sign_batch` in `secp256k1_kernels.metal` store that verdict as the slot flag. A fix card is needed. |
+| ECDSA verify x(R) in [n, p) | `regression_ecdsa_verify_rx_above_order` RX-0..5, `gpu_ecdsa_verify_rx_above_order` GRX-1..4 | A signature constructed with r = x(R) - n is accepted by CPU, shim and every GPU verify route (batch, opaque rows, columns, collect); r = x(R) and r + 1 are rejected; recid 2 \| parity recovers Q on the CPU and on GPU ecrecover | A projective compare `X == r*Z^2` without the `r < p - n and X == (r + n)*Z^2` branch rejects the x(R) >= n rows, so GRX-1..3 differ from the CPU. Device checks: `ecdsa_verify_rx` in both backend runners. |
+| GPU hash160 register-only rewrite | mapped: `gpu_ops_equivalence` (`audit/test_gpu_ops_equivalence.cpp:585-616`, `:979-991`) | GPU hash160 of 33-byte keys == CPU `ufsecp_hash160` | A wrong padding or length in the register-only SHA-256 changes every digest. 65-byte keys cannot reach the ABI (`hash160_pubkey_batch` takes 33 bytes); their known answers live in `opencl_audit_runner` `hash160_kat` and `gpu_audit_runner`. |
+| Metal BCH unsupported on Paravirtual | `gpu_metal_bch_schnorr_unsupported` MBU-1..2; `regression_metal_buffer_binding_order` MBB-6 | Paravirtual device: `UFSECP_ERR_GPU_UNSUPPORTED`, outputs zeroed, and hash160 / ECDSA verify still work afterwards. Source: the outputs are cleared, then the Paravirtual check returns before `ensure_library()` / `make_pipeline()` | Without the guard, the backend compiles the pipeline: MBU-1 sees a launch error instead of UNSUPPORTED and MBU-2 fails. The body without the guard fails MBB-6 (NC rows). |
+| Metal nil pipeline | mapped: MBB-4 (`audit/test_regression_metal_buffer_binding_order.cpp:437-460`); new MBB-5 | No dispatch of an invalid pipeline; `make_pipeline` stores nil for a failed compile before returning, consults the cache first; `valid()` is `pipeline_ != nil` | A failure path without `pipeline_cache[function_name] = nil` fails MBB-5 (NC row). |
+| Lane field arithmetic + feature view | `lanes_field_differential` LF-1..3 | XCR0-aware decode; the mask only turns features off; dispatch never selects an unavailable backend; every available backend equals `FieldElement` on edge / limb-boundary / non-canonical / random inputs; the limb-bound counter does not move | A dropped carry at a 26/52-bit boundary or a non-canonical output fails LF-3. A decode that ignores XCR0 fails LF-1. |
+| Batch verify routes through the lanes | mapped: `lanes_verify_differential` (`audit/test_lanes_verify_differential.cpp:1272-1286`, `:1308-1322`) | With a backend forced, batches with 1-3 forged entries take the lane path (`batch_lane_dispatch_count` moves) and give the scalar verdict and invalid set | Without the routing, the dispatch counter does not move ("lanes forced: lane path taken" fails). |
+
+**Reach through the public GPU C ABI.** `ufsecp_gpu.h` has no sign op and no
+CT k*P op. `generator_mul_batch` runs the CT k*G kernel on CUDA and Metal
+(GGB-1) and the windowed one on OpenCL. `ecdh_batch` runs the variable-time
+`scalar_mul_glv` on OpenCL and Metal. Two contract checks therefore cannot be
+driven from CAAS: GPU batch signing with sk = 0 / n / n + 1 in a slot, and CT
+k*P at scalars whose ladder adds P + (-P). The modules above check those kernels
+from source and by emulation. The runtime evidence is the backend runners named
+in the table. `exploit_gpu_bip352_scalar_limb_order` drives CUDA's
+`ct_scalar_mul_varbase` with boundary scan keys.
+
 ## 2026-11-30 - Metal BCH Schnorr reports unsupported on the Apple Paravirtual device (NF-2026-00051)
 
 **Surface.** `MetalBackend::bch_schnorr_verify_batch`

@@ -350,6 +350,82 @@ const Kernel* find_kernel(const std::vector<Kernel>& ks, const std::string& name
     return nullptr;
 }
 
+// ---- MBB-5 / MBB-6 helpers (source text, comments stripped, whitespace dropped)
+
+std::string strip_comments(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    enum { CODE, LINE, BLOCK, STR } st = CODE;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        char const c = s[i];
+        char const n = (i + 1 < s.size()) ? s[i + 1] : '\0';
+        switch (st) {
+        case CODE:
+            if (c == '/' && n == '/') { st = LINE; ++i; }
+            else if (c == '/' && n == '*') { st = BLOCK; ++i; out += ' '; }
+            else { if (c == '"') st = STR; out += c; }
+            break;
+        case LINE:
+            if (c == '\n') { st = CODE; out += c; }
+            break;
+        case BLOCK:
+            if (c == '*' && n == '/') { st = CODE; ++i; }
+            break;
+        case STR:
+            out += c;
+            if (c == '\\' && n != '\0') { out += n; ++i; }
+            else if (c == '"') st = CODE;
+            break;
+        }
+    }
+    return out;
+}
+
+std::string squash_ws(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (char c : s)
+        if (c != ' ' && c != '\t' && c != '\n' && c != '\r') out += c;
+    return out;
+}
+
+// Text inside the braces of the first block that follows `head`.
+std::string body_after(const std::string& s, const std::string& head) {
+    std::size_t const h = s.find(head);
+    if (h == std::string::npos) return "";
+    std::size_t const b = s.find('{', h);
+    if (b == std::string::npos) return "";
+    int d = 0;
+    for (std::size_t k = b; k < s.size(); ++k) {
+        if (s[k] == '{') ++d;
+        else if (s[k] == '}' && --d == 0) return s.substr(b + 1, k - b - 1);
+    }
+    return "";
+}
+
+// The compile-failure branch stores nil in the cache before it returns.
+bool failed_compile_cached(const std::string& mp) {
+    std::string const fail = body_after(mp, "if(!pipeline)");
+    if (fail.empty()) return false;
+    std::size_t const store = fail.find("pipeline_cache[function_name]=nil;");
+    std::size_t const ret = fail.find("returnComputePipeline();");
+    return store != std::string::npos && ret != std::string::npos && store < ret;
+}
+
+// out_results cleared, then the Paravirtual Unsupported return, then the library
+// load / pipeline compile.
+bool paravirtual_guard_first(const std::string& b) {
+    std::size_t const clear = b.find("std::memset(out_results,0,count);");
+    std::size_t const guard = b.find(".name.find(\"Paravirtual\")!=std::string::npos");
+    std::size_t const unsup = b.find("returnset_error(GpuError::Unsupported", guard == std::string::npos ? 0 : guard);
+    std::size_t const lib = b.find("ensure_library()");
+    std::size_t const mk = b.find("make_pipeline(\"bch_schnorr_verify_batch\")");
+    if (clear == std::string::npos || guard == std::string::npos || unsup == std::string::npos) return false;
+    if (clear > guard) return false;
+    std::size_t const first_work = std::min(lib, mk);
+    return unsup < first_work;
+}
+
 } // namespace
 
 int test_regression_metal_buffer_binding_order_run() {
@@ -458,6 +534,58 @@ int test_regression_metal_buffer_binding_order_run() {
         CHECK(n_enc >= 3,
               "MBB-4: found the encoding dispatch functions (dispatch_1d, dispatch_sync, "
               "dispatch_sync_checked)");
+    }
+
+    // MBB-5: a failed pipeline compile is cached as nil. The device compiler
+    // cannot succeed on a retry against the same library, and the macOS CI
+    // paravirtual GPU spent tens of seconds on every retry (gpu_host_api_negative
+    // and gpu_backend_matrix hit their timeout). make_pipeline must store nil
+    // under the function name on the compile-failure path before returning the
+    // invalid pipeline, so the next lookup returns valid() == false from the
+    // cache; ComputePipeline::valid() must be exactly "pipeline is not nil".
+    {
+        std::string const rt = squash_ws(strip_comments(audit_read_source_file("src/metal/src/metal_runtime.mm")));
+        std::string const mp = body_after(rt, "ComputePipelineMetalRuntime::make_pipeline(");
+        CHECK(!mp.empty(), "MBB-5: MetalRuntime::make_pipeline found");
+        CHECK(failed_compile_cached(mp),
+              "MBB-5: make_pipeline caches a failed compile as nil before returning the invalid pipeline");
+        std::size_t const hit = mp.find("pipeline_cache.find(function_name)");
+        std::size_t const compile = mp.find("newComputePipelineStateWithFunction:");
+        CHECK(hit != std::string::npos && compile != std::string::npos && hit < compile,
+              "MBB-5: make_pipeline consults the cache (nil entries included) before compiling");
+        CHECK(rt.find("boolComputePipeline::valid()const{returnpipeline_!=nil;}") != std::string::npos,
+              "MBB-5: ComputePipeline::valid() is pipeline_ != nil, so a cached nil is invalid");
+        // Negative control: the failure path as it was (no cache store).
+        CHECK(!failed_compile_cached(
+                  "if(!pipeline){std::cerr<<\"[Metal]ERROR:Failedtocreatepipelinefor\"<<function_name;"
+                  "returnComputePipeline();}impl_->pipeline_cache[function_name]=pipeline;"
+                  "returnComputePipeline(pipeline,fname);"),
+              "MBB-5: negative control -- a failure path that does not cache nil is rejected");
+    }
+
+    // MBB-6: on the Apple Paravirtual device (macOS VMs, the CI runners)
+    // bch_schnorr_verify_batch never reaches the pipeline compile: on macOS 15
+    // its failed compile broke every later pipeline compile in the process. The
+    // host clears out_results first, then returns Unsupported on a device whose
+    // name contains "Paravirtual" -- before ensure_library() / make_pipeline().
+    // The runtime half is gpu_metal_bch_schnorr_unsupported (macOS CI).
+    {
+        std::string const be = squash_ws(strip_comments(audit_read_source_file("src/gpu/src/gpu_backend_metal.mm")));
+        std::string const bch = body_after(be, "GpuErrorbch_schnorr_verify_batch(");
+        CHECK(!bch.empty(), "MBB-6: MetalBackend::bch_schnorr_verify_batch found");
+        CHECK(paravirtual_guard_first(bch),
+              "MBB-6: bch_schnorr_verify_batch clears out_results, then reports Unsupported on the "
+              "Paravirtual device before loading or compiling the pipeline");
+        CHECK(!paravirtual_guard_first(
+                  "std::memset(out_results,0,count);autoerr=ensure_library();"
+                  "autopipe=runtime_->make_pipeline(\"bch_schnorr_verify_batch\");"),
+              "MBB-6: negative control -- the body without the Paravirtual guard is rejected");
+        CHECK(!paravirtual_guard_first(
+                  "autoerr=ensure_library();"
+                  "if(runtime_->device_info().name.find(\"Paravirtual\")!=std::string::npos)"
+                  "returnset_error(GpuError::Unsupported,\"x\");std::memset(out_results,0,count);"
+                  "autopipe=runtime_->make_pipeline(\"bch_schnorr_verify_batch\");"),
+              "MBB-6: negative control -- a guard placed after ensure_library() is rejected");
     }
 
     std::printf("\n[regression_metal_buffer_binding_order] %d/%d checks passed\n",

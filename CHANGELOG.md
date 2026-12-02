@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Metal: the constant-time signers reject a zero private key.**
+  - `ct_ecdsa_sign_metal`, `ct_ecdsa_sign_recoverable_metal` and
+    `ct_schnorr_sign_metal` now treat d == 0, a zero nonce, r == 0 (R.x == 0)
+    and s == 0 as CT masks in one final verdict. They return failure with
+    zeroed outputs and erase secret temporaries on every path.
+  - The `extended.h` batch kernels `ecdsa_sign_kernel` / `schnorr_sign_kernel`
+    zero a failed slot's signature.
+  - Guarded by `regression_gpu_ct_signer_zero_key`.
+- **GPU: opaque ECDSA rows and columns load r and s like the CPU.**
+  - The CUDA, OpenCL and Metal `ufsecp_gpu_ecdsa_verify_opaque_rows` /
+    `ufsecp_gpu_ecdsa_verify_lbtc_columns` kernels used to reject a raw opaque
+    scalar >= n. The CPU and libsecp256k1 accept such a row, for example
+    r = x(R) with x(R) in [n, p).
+  - They now reduce the scalar mod n once and reject zero after the reduction.
+  - Guarded by `gpu_ecdsa_verify_rx_above_order` (GRX-2).
+
 ## [4.7.0] - 2026-11-30
 
 A feature release with faster verification and new CPU and GPU paths. The C ABI

@@ -1692,8 +1692,15 @@ kernel void ecdsa_sign_kernel(
     for (int i = 0; i < 32; i++) msg[i] = msg_hashes[gid * 32 + i];
     Scalar256 priv = private_keys[gid];
     ECDSASignature sig;
-    success_flags[gid] = ecdsa_sign(msg, priv, sig) ? 1 : 0;
+    // GPU guardrail 9: a failed slot is flagged 0 and its output is all zero
+    // (ecdsa_sign returns before writing sig for d == 0).
+    bool const ok = ecdsa_sign(msg, priv, sig);
+    if (!ok) {
+        for (int i = 0; i < 8; i++) { sig.r.limbs[i] = 0u; sig.s.limbs[i] = 0u; }
+    }
+    success_flags[gid] = ok ? 1 : 0;
     signatures[gid] = sig;
+    for (int i = 0; i < 8; i++) priv.limbs[i] = 0u;
 }
 #endif // !SECP256K1_METAL_SCAN_ONLY
 
@@ -1728,8 +1735,16 @@ kernel void schnorr_sign_kernel(
     for (int i = 0; i < 32; i++) { msg[i] = messages[gid*32+i]; aux[i] = aux_rands[gid*32+i]; }
     Scalar256 priv = private_keys[gid];
     SchnorrSignature sig;
-    success_flags[gid] = schnorr_sign(priv, msg, aux, sig) ? 1 : 0;
+    // GPU guardrail 9: a failed slot is flagged 0 and its output is all zero
+    // (schnorr_sign returns before writing sig on failure).
+    bool const ok = schnorr_sign(priv, msg, aux, sig);
+    if (!ok) {
+        for (int i = 0; i < 32; i++) sig.r[i] = 0;
+        for (int i = 0; i < 8; i++) sig.s.limbs[i] = 0u;
+    }
+    success_flags[gid] = ok ? 1 : 0;
     signatures[gid] = sig;
+    for (int i = 0; i < 8; i++) priv.limbs[i] = 0u;
 }
 #endif // !SECP256K1_METAL_SCAN_ONLY
 

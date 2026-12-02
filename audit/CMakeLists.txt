@@ -487,6 +487,59 @@ if(TARGET secp256k1_gpu_host AND (TARGET ufsecp_shared OR TARGET ufsecp_static))
         TIMEOUT 120
         LABELS "gpu;ecdsa;range;differential;regression")
 
+    # -- GPU ECDSA verify with x(R) in [n, p) (r = x(R) - n) ----------------
+    # Every backend's verify_batch / opaque rows / columns / collect and
+    # ecrecover against the CPU on constructed signatures whose R has x >= n
+    # (the (r + n)*Z^2 branch of the projective x-compare). Links
+    # fastsecp256k1 for the CPU oracle (Scalar inverse, opaque-row verify).
+    # Advisory: returns 77 with no GPU backend/device.
+    add_executable(test_gpu_ecdsa_verify_rx_above_order test_gpu_ecdsa_verify_rx_above_order.cpp)
+    target_link_libraries(test_gpu_ecdsa_verify_rx_above_order PRIVATE
+        ${UFSECP_GPU_TEST_LIB} fastsecp256k1)
+    target_include_directories(test_gpu_ecdsa_verify_rx_above_order PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/cpu/include
+        ${CMAKE_BINARY_DIR}/include/ufsecp
+    )
+    target_compile_definitions(test_gpu_ecdsa_verify_rx_above_order PRIVATE STANDALONE_TEST)
+    add_test(NAME gpu_ecdsa_verify_rx_above_order COMMAND test_gpu_ecdsa_verify_rx_above_order)
+    set_tests_properties(gpu_ecdsa_verify_rx_above_order PROPERTIES
+        TIMEOUT 300 SKIP_RETURN_CODE 77
+        LABELS "gpu;ecdsa;verify;ecrecover;differential;regression")
+
+    # -- Metal Paravirtual: BCH Schnorr batch verify reports unsupported -----
+    # Metal-only runtime check (macOS CI runners are paravirtual); returns 77
+    # on every other backend/device.
+    add_executable(test_gpu_metal_bch_schnorr_unsupported test_gpu_metal_bch_schnorr_unsupported.cpp)
+    target_link_libraries(test_gpu_metal_bch_schnorr_unsupported PRIVATE ${UFSECP_GPU_TEST_LIB})
+    target_include_directories(test_gpu_metal_bch_schnorr_unsupported PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../include
+        ${CMAKE_BINARY_DIR}/include/ufsecp
+    )
+    target_compile_definitions(test_gpu_metal_bch_schnorr_unsupported PRIVATE STANDALONE_TEST)
+    add_test(NAME gpu_metal_bch_schnorr_unsupported COMMAND test_gpu_metal_bch_schnorr_unsupported)
+    set_tests_properties(gpu_metal_bch_schnorr_unsupported PROPERTIES
+        TIMEOUT 300 SKIP_RETURN_CODE 77
+        LABELS "gpu;metal;bch;failclosed;regression")
+
+    # -- GPU k*G at GLV-boundary scalars vs CPU (every backend) --------------
+    # generator_mul_batch runs the CT generator multiplier on CUDA and Metal
+    # (CT GLV split + signed-digit ladder). Links fastsecp256k1 for the
+    # boundary-scalar arithmetic. Advisory: returns 77 with no GPU.
+    add_executable(test_gpu_generator_mul_glv_boundary test_gpu_generator_mul_glv_boundary.cpp)
+    target_link_libraries(test_gpu_generator_mul_glv_boundary PRIVATE
+        ${UFSECP_GPU_TEST_LIB} fastsecp256k1)
+    target_include_directories(test_gpu_generator_mul_glv_boundary PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/cpu/include
+        ${CMAKE_BINARY_DIR}/include/ufsecp
+    )
+    target_compile_definitions(test_gpu_generator_mul_glv_boundary PRIVATE STANDALONE_TEST)
+    add_test(NAME gpu_generator_mul_glv_boundary COMMAND test_gpu_generator_mul_glv_boundary)
+    set_tests_properties(gpu_generator_mul_glv_boundary PROPERTIES
+        TIMEOUT 300 SKIP_RETURN_CODE 77
+        LABELS "gpu;ct;glv;generator;differential;regression")
+
     # -- GPU ops equivalence (GPU vs CPU reference) --
     add_executable(test_gpu_ops_equivalence test_gpu_ops_equivalence.cpp)
     target_link_libraries(test_gpu_ops_equivalence PRIVATE ${UFSECP_GPU_TEST_LIB})
@@ -576,6 +629,9 @@ if(TARGET secp256k1_gpu_host AND (TARGET ufsecp_shared OR TARGET ufsecp_static))
             test_gpu_zk_prove_verify_differential
             test_gpu_collect_verify_parity
             test_gpu_ecdsa_compact_range
+            test_gpu_ecdsa_verify_rx_above_order
+            test_gpu_metal_bch_schnorr_unsupported
+            test_gpu_generator_mul_glv_boundary
             PROPERTIES INTERPROCEDURAL_OPTIMIZATION FALSE
         )
     endif()
@@ -3750,6 +3806,56 @@ add_test(NAME regression_gpu_ct_signed_digit_recoding
 set_tests_properties(regression_gpu_ct_signed_digit_recoding PROPERTIES
     TIMEOUT 60 LABELS "audit;regression;ct;gpu;cuda;opencl;metal")
 
+# -- GPU CT point layer: mixed add P + (-P), CT GLV split (DPA hardening) ------
+# OpenCL / Metal ct_point_add_mixed return the flagged point at infinity for
+# P + (-P) (CUDA parity), and the OpenCL / Metal CT GLV split -- emulated with
+# the constants read from each backend's source -- equals the CPU
+# ct_glv_decompose. No GPU and no vendor compiler needed.
+add_executable(test_regression_gpu_ct_glv_split_mixed_add_standalone
+    test_regression_gpu_ct_glv_split_mixed_add.cpp)
+audit_target_defaults(test_regression_gpu_ct_glv_split_mixed_add_standalone)
+target_compile_definitions(test_regression_gpu_ct_glv_split_mixed_add_standalone PRIVATE
+    STANDALONE_TEST
+    UFSECP_SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME regression_gpu_ct_glv_split_mixed_add
+    COMMAND test_regression_gpu_ct_glv_split_mixed_add_standalone)
+set_tests_properties(regression_gpu_ct_glv_split_mixed_add PROPERTIES
+    TIMEOUT 120 LABELS "audit;regression;ct;gpu;opencl;metal;cuda")
+
+# -- GPU CT signers reject a zero private key ----------------------------------
+# Source scan of every OpenCL / CUDA / Metal CT signer: the private key is
+# tested for zero and the test reaches the return value.
+add_executable(test_regression_gpu_ct_signer_zero_key_standalone
+    test_regression_gpu_ct_signer_zero_key.cpp)
+audit_target_defaults(test_regression_gpu_ct_signer_zero_key_standalone)
+target_compile_definitions(test_regression_gpu_ct_signer_zero_key_standalone PRIVATE
+    STANDALONE_TEST
+    UFSECP_SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME regression_gpu_ct_signer_zero_key
+    COMMAND test_regression_gpu_ct_signer_zero_key_standalone)
+set_tests_properties(regression_gpu_ct_signer_zero_key PROPERTIES
+    TIMEOUT 60 LABELS "audit;regression;ct;gpu;cuda;opencl;metal;signing")
+
+# -- ECDSA verify with x(R) in [n, p) (r = x(R) - n), CPU oracle --------------
+# C++ / C ABI verify + recover; the libsecp256k1 shim half (RX-5) is compiled
+# in when the shim is built.
+add_executable(test_regression_ecdsa_verify_rx_above_order_standalone
+    test_regression_ecdsa_verify_rx_above_order.cpp)
+audit_target_defaults(test_regression_ecdsa_verify_rx_above_order_standalone)
+target_compile_definitions(test_regression_ecdsa_verify_rx_above_order_standalone PRIVATE
+    STANDALONE_TEST)
+if(TARGET secp256k1_shim OR SECP256K1_BUILD_SHIM)
+    target_link_libraries(test_regression_ecdsa_verify_rx_above_order_standalone PRIVATE secp256k1_shim)
+    target_include_directories(test_regression_ecdsa_verify_rx_above_order_standalone PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../compat/libsecp256k1_shim/include)
+    target_compile_definitions(test_regression_ecdsa_verify_rx_above_order_standalone PRIVATE
+        SECP256K1_BUILD_COMPAT_SHIM)
+endif()
+add_test(NAME regression_ecdsa_verify_rx_above_order
+    COMMAND test_regression_ecdsa_verify_rx_above_order_standalone)
+set_tests_properties(regression_ecdsa_verify_rx_above_order PROPERTIES
+    TIMEOUT 60 LABELS "audit;regression;ecdsa;verify;recovery;shim")
+
 # -- Metal dispatch buffer-binding order --------------------------------------
 # schnorr_verify_batch bound {pks, msgs, ...} against a kernel declaring
 # {msg_hashes, pubkeys_x, ...}, so every valid BIP-340 signature was verified
@@ -4102,6 +4208,7 @@ add_executable(unified_audit_runner
     test_u128_compat_parity.cpp
     test_fault_injection.cpp
     test_lanes_verify_differential.cpp
+    test_lanes_field_differential.cpp
     test_fiat_crypto_vectors.cpp
     test_cross_platform_kat.cpp
     test_debug_invariants.cpp
@@ -4180,6 +4287,12 @@ add_executable(unified_audit_runner
     test_gpu_collect_verify_parity.cpp
     # GPU ECDSA compact-sig strict r/s<n range: CPU source gate + on-device boundary-scalar differential
     test_gpu_ecdsa_compact_range.cpp
+    # GPU ECDSA verify routes + ecrecover on x(R) in [n, p) signatures vs the CPU (advisory; 77 w/o GPU)
+    test_gpu_ecdsa_verify_rx_above_order.cpp
+    # Metal Paravirtual BCH Schnorr unsupported + outputs cleared (advisory; 77 off that device)
+    test_gpu_metal_bch_schnorr_unsupported.cpp
+    # GPU k*G (CT on CUDA / Metal) at GLV-boundary scalars vs the CPU (advisory; 77 w/o GPU)
+    test_gpu_generator_mul_glv_boundary.cpp
     # CPU range-proof → GPU Bulletproof poly-check consistency (advisory; skips w/o GPU/ZK)
     test_gpu_zk_prove_verify_differential.cpp
     # -- field representation tests --
@@ -4594,6 +4707,11 @@ add_executable(unified_audit_runner
     # Regression: the OpenCL scan-only embed stays self-contained (#415).
     test_regression_opencl_kernel_closure.cpp
     test_regression_gpu_ct_signed_digit_recoding.cpp
+    # Regression: OpenCL/Metal CT mixed add P + (-P) and CT GLV split; GPU CT signers reject d == 0.
+    test_regression_gpu_ct_glv_split_mixed_add.cpp
+    test_regression_gpu_ct_signer_zero_key.cpp
+    # Regression: ECDSA verify / recover with x(R) in [n, p), CPU oracle.
+    test_regression_ecdsa_verify_rx_above_order.cpp
     test_regression_metal_buffer_binding_order.cpp
     # Regression: fixed-base cache does not litter the working directory.
     test_regression_fixed_base_cache_lifecycle.cpp
@@ -6563,6 +6681,19 @@ add_test(NAME lanes_verify_differential
     COMMAND test_lanes_verify_differential_standalone)
 set_tests_properties(lanes_verify_differential PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77
     LABELS "audit;differential;verify;lanes")
+
+# Lane-parallel field arithmetic + CPU-feature dispatch (lane field backends,
+# cached maskable feature view) vs fast::FieldElement. advisory=false (unified
+# runner, section differential); the decode / dispatch checks are pure and run
+# on every host.
+add_executable(test_lanes_field_differential_standalone
+    test_lanes_field_differential.cpp)
+audit_target_defaults(test_lanes_field_differential_standalone)
+target_compile_definitions(test_lanes_field_differential_standalone PRIVATE STANDALONE_TEST)
+add_test(NAME lanes_field_differential
+    COMMAND test_lanes_field_differential_standalone)
+set_tests_properties(lanes_field_differential PROPERTIES TIMEOUT 300
+    LABELS "audit;differential;field;lanes;cpu_features")
 
 # hash256_var batch structural/boundary KAT vs SHA256::hash256 CPU oracle.
 # advisory=false: CPU/GPU C ABI only (ufsecp_gpu.h), no shim dependency;

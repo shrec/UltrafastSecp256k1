@@ -164,6 +164,9 @@ int test_gpu_zk_prove_verify_differential_run(); // CPU range-proof → GPU poly
 int test_gpu_lbtc_columns_diff_run(); // GPU vs CPU lbtc columns + engine dispatcher fallback
 int test_gpu_collect_verify_parity_run(); // native collect verdict == verify_batch verdict (per-row)
 int test_gpu_ecdsa_compact_range_run(); // GPU ECDSA strict r/s<n range: source gate + boundary differential
+int test_gpu_ecdsa_verify_rx_above_order_run(); // GPU ECDSA verify routes + ecrecover accept x(R) in [n, p) (r = x(R) - n), CPU oracle
+int test_gpu_metal_bch_schnorr_unsupported_run(); // Metal Paravirtual: BCH Schnorr verify UNSUPPORTED, outputs cleared, backend keeps working
+int test_gpu_generator_mul_glv_boundary_run(); // GPU k*G (CT multiplier on CUDA / Metal) == CPU at GLV-boundary scalars, every backend
 int test_regression_hash256_var_batch_run(); // hash256_var batch structural/boundary KAT vs SHA256::hash256 oracle
 int test_regression_hash256_var_parity_run(); // hash256_var cross-backend (CUDA/OpenCL/Metal) byte-identical parity
 int test_regression_merkle_pair_hash_run(); // merkle_pair_hash structural/boundary KAT + cross-backend parity vs SHA256::hash256 oracle
@@ -229,6 +232,9 @@ int test_regression_hmac_guard_fail_closed_run();    // RFC 6979 HMAC length gua
 int test_regression_metal_shader_closure_run();      // Metal shader include closure complete + copied
 int test_regression_opencl_kernel_closure_run();     // OpenCL scan-only embed is self-contained (#415)
 int test_regression_gpu_ct_signed_digit_recoding_run();  // GPU CT k*G / k*P: CPU-parity signed-digit recoding, no infinity seed / identity entry
+int test_regression_gpu_ct_glv_split_mixed_add_run();     // OpenCL/Metal CT mixed add P + (-P) = flagged O; CT GLV split == CPU ct_glv_decompose
+int test_regression_gpu_ct_signer_zero_key_run();         // every GPU CT signer (OpenCL/CUDA/Metal) rejects a zero private key
+int test_regression_ecdsa_verify_rx_above_order_run();    // CPU (+ shim standalone) ECDSA verify / recover with x(R) in [n, p)
 int test_regression_opencl_static_inline_link_run();   // GH-436: all .cl helpers use static inline (AMD link fix, no bare `inline` external-def hazard)
 int test_regression_metal_buffer_binding_order_run(); // Metal dispatch order == kernel [[buffer(N)]] order
 int test_regression_precompute_noop_reconfigure_run();// identical configure_fixed_base must not rebuild the table
@@ -808,6 +814,7 @@ int test_regression_frost_musig2_degenerate_run(); // FMD-1..4: FROST infinity g
 // Forward declarations -- lane-parallel verify differential (RM-2026-00009)
 // ============================================================================
 int test_lanes_verify_differential_run(); // ecdsa/schnorr_verify_lanes == scalar verifiers, every lane backend
+int test_lanes_field_differential_run();  // lane field ops == FieldElement on every available backend + CPU-feature dispatch
 
 // ============================================================================
 // Report section IDs -- 10 audit categories
@@ -918,6 +925,10 @@ static const AuditModule ALL_MODULES[] = {
     // scalar verifiers bit for bit; with no lane backend (non-x86, no AVX2) the
     // module reports SKIP and returns 0 (the standalone binary exits 77).
     { "lanes_verify_differential","Lane-parallel ECDSA/BIP-340 verify == scalar verify (every lane backend)","differential", test_lanes_verify_differential_run, false },
+    // advisory=false: CPU C++ API only. The feature-decode / dispatch checks are pure
+    // functions and run on every host; the per-backend field differential runs every
+    // lane backend compiled in and supported here (none on non-x86 / no AVX2).
+    { "lanes_field_differential", "Lane-parallel field ops (Avx2x4/AvxIfma256x4/Ifma256x4/Ifma512x8) == FieldElement on edge + random elements; XCR0-aware feature decode, mask-down and UFSECP_LANES dispatch never select an unavailable backend (LF-1..3)", "differential", test_lanes_field_differential_run, false },
 
     // ===================================================================
     // Section 4: Standard Test Vectors (BIP-340, RFC-6979, BIP-32)
@@ -965,6 +976,15 @@ static const AuditModule ALL_MODULES[] = {
     // ecdsa_verify paths); the on-device boundary-scalar differential
     // self-skips when no GPU backend is available.
     { "gpu_ecdsa_compact_range", "GPU ECDSA compact-sig strict r/s<n range (source gate + boundary-scalar differential)", "differential", test_gpu_ecdsa_compact_range_run, false },
+    // advisory=false: CPU C++/C ABI oracle for the x(R) >= n case; the shim half
+    // (RX-5) runs in the shim-linked standalone CTest target.
+    { "regression_ecdsa_verify_rx_above_order", "ECDSA verify with x(R) in [n, p): constructed valid signature with r = x(R) - n accepted by the CPU C++ / C ABI, non-reduced r and r + 1 rejected, recid 2|parity recovers Q (RX-0..5)", "differential", test_regression_ecdsa_verify_rx_above_order_run, false },
+    // advisory=true: needs a GPU device; returns 77 (never 0) with no backend/device.
+    { "gpu_ecdsa_verify_rx_above_order", "GPU ECDSA projective x(R) mod n == r compare keeps the (r + n)*Z^2 branch: every backend's verify_batch / opaque rows / columns / collect and ecrecover agree with the CPU on x(R) in [n, p) signatures (GRX-1..4)", "differential", test_gpu_ecdsa_verify_rx_above_order_run, true },
+    // advisory=true: Metal-only (Apple Paravirtual device, macOS CI); returns 77 elsewhere.
+    { "gpu_metal_bch_schnorr_unsupported", "Metal Paravirtual device: BCH 2019 Schnorr batch verify returns UNSUPPORTED with outputs cleared and the Metal backend keeps working afterwards (MBU-1..2)", "differential", test_gpu_metal_bch_schnorr_unsupported_run, true },
+    // advisory=true: needs a GPU device; returns 77 (never 0) with no backend/device.
+    { "gpu_generator_mul_glv_boundary", "GPU generator_mul_batch (CT k*G on CUDA and Metal) == CPU pubkey_create at GLV-boundary scalars (1, n-1, lambda, 2^128 +- 1, (n+-1)/2, a + b*lambda near 2^127) + seeded scalars, every backend (GGB-1)", "differential", test_gpu_generator_mul_glv_boundary_run, true },
     // advisory=false: null-ctx contract runs CPU-only and MUST pass everywhere;
     // the on-device KAT/boundary checks (per backend) self-skip when no GPU
     // backend is compiled in or a device is unavailable.
@@ -1794,9 +1814,13 @@ static const AuditModule ALL_MODULES[] = {
     { "regression_opencl_kernel_closure", "OpenCL scan-only kernel embed is self-contained: with -DSECP256K1_OPENCL_SCAN_ONLY the six embedded .cl files reference no ct_* symbol and no CT* type, and without it they do -- so the check cannot pass vacuously (OKC-1..4)", "memory_safety", test_regression_opencl_kernel_closure_run, false },
     // === GPU CT signed-digit recoding (DPA hardening, CPU-parity signed-digit recoding) ===
     { "regression_gpu_ct_signed_digit_recoding", "CUDA/OpenCL/Metal CT k*G and k*P: no accumulator seeded with the point at infinity, no identity or zero-coordinate table entry, K_CONST transform and CPU window applied, odd-multiple G tables identical across backends and on the curve; negative controls on the old pattern (SDR-1..6)", "ct_analysis", test_regression_gpu_ct_signed_digit_recoding_run, false },
+    // === GPU CT point layer (DPA hardening): mixed add P + (-P), CT GLV split ===
+    { "regression_gpu_ct_glv_split_mixed_add", "OpenCL/Metal CT mixed addition returns the flagged point at infinity for P + (-P) (CUDA Brier-Joye parity); OpenCL/Metal CT GLV split uses the CPU lattice constants and, emulated limb for limb, equals the CPU ct_glv_decompose with halves < 2^128 on GLV-boundary + seeded scalars; negative controls on the pre-fix add and stub split (MA-1..2, GS-1..3)", "ct_analysis", test_regression_gpu_ct_glv_split_mixed_add_run, false },
+    // === GPU CT signers reject a zero private key (fail-closed batch slots) ===
+    { "regression_gpu_ct_signer_zero_key", "Every GPU CT signer (OpenCL/CUDA/Metal ECDSA, recoverable ECDSA, BIP-340) tests the private key for zero and returns failure, so a d = 0 batch slot is never reported signed; negative controls on the pre-fix OpenCL BIP-340 verdict (ZK-0..2)", "ct_analysis", test_regression_gpu_ct_signer_zero_key_run, false },
     // === 2026-09-25 OpenCL AMD static-inline link regression (GH-436) ===
     { "regression_opencl_static_inline_link", "All OpenCL .cl helpers use `static inline` (not bare `inline`): prevents AMD/ROCm 'undefined hidden symbol' for field_inv_impl etc when compiler declines to inline (GH-436).", "differential", test_regression_opencl_static_inline_link_run, false },
-    { "regression_metal_buffer_binding_order", "Metal host dispatch argument order matches each kernel's [[buffer(N)]] parameter order: schnorr_verify_batch bound the message and the x-only pubkey swapped and rejected every valid BIP-340 signature (MBB-1..3)", "memory_safety", test_regression_metal_buffer_binding_order_run, false },
+    { "regression_metal_buffer_binding_order", "Metal host dispatch argument order matches each kernel's [[buffer(N)]] parameter order: schnorr_verify_batch bound the message and the x-only pubkey swapped and rejected every valid BIP-340 signature; MetalRuntime never dispatches an invalid pipeline and caches a failed compile as nil; BCH Schnorr returns Unsupported on the Paravirtual device before compiling (MBB-1..6)", "memory_safety", test_regression_metal_buffer_binding_order_run, false },
     { "regression_precompute_noop_reconfigure", "Re-applying an identical FixedBaseConfig keeps the built fixed-base context instead of recomputing the ~250 MB table; a real change still invalidates (PNR-1..4)", "memory_safety", test_regression_precompute_noop_reconfigure_run, false },
     // === 2026-07-21 Metal generic batch fatal-not-invalid regression (#347) ===
     { "regression_metal_batch_sentinel", "Metal ECDSA/Schnorr generic batch verification detects unwritten result buffers and returns GpuError::Launch for CPU fallback instead of emitting signature verdicts (MBS-0..4)", "memory_safety", test_regression_metal_batch_sentinel_run, false },

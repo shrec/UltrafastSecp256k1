@@ -1296,6 +1296,12 @@ static inline int lbtc_scalar_ge_order(const Scalar* s) {
     return 1;
 }
 
+// Opaque (libsecp256k1 in-memory, 4x64 little-endian limbs) scalar load, the
+// same as the CPU oracle (batch_verify.cpp opaque_scalar_le -> Scalar::from_limbs):
+// a value >= n is reduced by one subtraction of n (2^256 < 2n, so one is
+// enough), and the zero test runs AFTER the reduction (raw n reduces to 0 and
+// is rejected). Rejecting a raw value >= n here made the GPU refuse opaque
+// rows the CPU accepts (e.g. r = x(R) in [n, p)). Public data: branches are fine.
 static inline int lbtc_parse_opaque_scalar(__global const uchar* opaque, Scalar* out) {
     for (int i = 0; i < 4; ++i) {
         ulong limb = 0;
@@ -1303,7 +1309,18 @@ static inline int lbtc_parse_opaque_scalar(__global const uchar* opaque, Scalar*
             limb |= ((ulong)opaque[i * 8 + j]) << (j * 8);
         out->limbs[i] = limb;
     }
-    return !scalar_is_zero(out) && !lbtc_scalar_ge_order(out);
+    if (lbtc_scalar_ge_order(out)) {
+        const ulong n[4] = { ORDER_N0, ORDER_N1, ORDER_N2, ORDER_N3 };
+        ulong borrow = 0;
+        for (int i = 0; i < 4; ++i) {
+            const ulong a = out->limbs[i];
+            const ulong d = a - n[i];
+            const ulong next = (ulong)(a < n[i]) | (ulong)(d < borrow);
+            out->limbs[i] = d - borrow;
+            borrow = next;
+        }
+    }
+    return !scalar_is_zero(out);
 }
 
 static inline int lbtc_parse_compact_scalar(__global const uchar* be, Scalar* out) {
@@ -1331,7 +1348,7 @@ static inline int lbtc_parse_opaque_signature(__global const uchar* opaque,
 
     // Libbitcoin consensus/direct opaque verification accepts both low-S and
     // high-S ECDSA forms. Low-S standardness belongs above this path; the device
-    // parser must reject only non-scalars/zero scalars, not a valid high-S twin.
+    // parser rejects only a scalar that is zero mod n, not a valid high-S twin.
     return 1;
 }
 
@@ -1454,8 +1471,8 @@ static inline int ecdsa_verify_impl(const uchar msg_hash[32], const JacobianPoin
     if (scalar_is_zero(&sig->r) || scalar_is_zero(&sig->s)) return 0;
 
     // Reject out-of-range scalars (r >= n or s >= n) so every OpenCL verify
-    // route matches the strict compact/opaque parse contract (defense in depth:
-    // ecdsa_verify_impl itself previously reduced these mod n).
+    // route matches the strict compact parse contract (defense in depth). The
+    // opaque parse reduces mod n before this call, so it never trips here.
     if (lbtc_scalar_ge_order(&sig->r) || lbtc_scalar_ge_order(&sig->s)) return 0;
 
     Scalar z;
