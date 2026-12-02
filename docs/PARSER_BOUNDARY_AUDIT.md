@@ -53,6 +53,7 @@ Rejects: `== 0` AND `>= n`. Error: `ERR_BAD_KEY`.
 | `ufsecp_ecdsa_adaptor_adapt` | `adaptor_secret[32]` |
 | `ufsecp_zk_knowledge_prove` | `secret[32]` |
 | `ufsecp_zk_dleq_prove` | `secret[32]` |
+| `ufsecp_bip374_dleq_prove` | `secret_a[32]` |
 | `ufsecp_coin_wif_encode` | `privkey[32]` |
 | `ufsecp_btc_message_sign` | `privkey[32]` |
 | `ufsecp_silent_payment_address` | `scan_privkey[32]`, `spend_privkey[32]` |

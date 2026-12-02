@@ -94,6 +94,7 @@ if(SECP256K1_BUILD_ZK)
     list(APPEND SECP256K1_SOURCES
         src/pedersen.cpp
         src/zk.cpp
+        src/bip374.cpp   # BIP-374 DLEQ proofs (spec-exact, BIP0374/* tags)
     )
     add_compile_definitions(SECP256K1_HAS_ZK=1)
     message(STATUS "Secp256k1: ZK module: ON (Bulletproofs, Pedersen, DLEQ)")

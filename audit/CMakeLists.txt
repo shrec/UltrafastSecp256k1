@@ -1620,6 +1620,25 @@ set_tests_properties(exploit_zk_new_schemes PROPERTIES
     TIMEOUT 120 LABELS "audit;exploit;zk;bulletproof;range")
 endif() # SECP256K1_BUILD_ZK
 
+if(SECP256K1_BUILD_ZK)
+# -- BIP-374 DLEQ proofs: every official generate/verify CSV row (bitcoin/bips
+#    @8455d73d) through the C++ API and the C ABI, plus negative fixtures
+#    (tamper, wrong m, swapped B/C, bad encodings, a = 0 / >= n, NULL args,
+#    C++ vs ABI parity). advisory=false, CPU-only. --------------------------
+add_executable(test_bip374_dleq_vectors_standalone
+    test_bip374_dleq_vectors.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/cpu/src/ufsecp_impl.cpp)
+audit_target_defaults(test_bip374_dleq_vectors_standalone)
+target_include_directories(test_bip374_dleq_vectors_standalone PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../include
+    ${CMAKE_BINARY_DIR}/include
+)
+target_compile_definitions(test_bip374_dleq_vectors_standalone PRIVATE STANDALONE_TEST UFSECP_BUILDING)
+add_test(NAME bip374_dleq_vectors COMMAND test_bip374_dleq_vectors_standalone)
+set_tests_properties(bip374_dleq_vectors PROPERTIES
+    TIMEOUT 120 LABELS "audit;standard_vectors;zk;dleq;bip374")
+endif() # SECP256K1_BUILD_ZK
+
 # -- PoC: Foreign-field arithmetic — PLONK/SNARK secp256k1 constraints (eprint 2025/695) --
 add_executable(test_exploit_foreign_field_plonk_standalone
     test_exploit_foreign_field_plonk.cpp)
@@ -4229,6 +4248,8 @@ add_executable(unified_audit_runner
     $<$<BOOL:${SECP256K1_BUILD_FROST}>:test_musig2_frost_advanced.cpp>
     $<$<BOOL:${SECP256K1_BUILD_FROST}>:test_frost_kat.cpp>
     $<$<BOOL:${SECP256K1_BUILD_FROST}>:test_musig2_bip327_vectors.cpp>
+    # BIP-374 DLEQ official vectors + negative fixtures (ZK module; row guarded by SECP256K1_HAS_ZK)
+    $<$<BOOL:${SECP256K1_BUILD_ZK}>:test_bip374_dleq_vectors.cpp>
     test_ffi_round_trip.cpp
     test_adversarial_protocol.cpp
     $<$<BOOL:${SECP256K1_BUILD_ECIES}>:test_ecies_regression.cpp>

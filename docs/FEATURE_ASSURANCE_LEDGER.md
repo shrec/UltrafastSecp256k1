@@ -2,7 +2,7 @@
 
 **Generated:** 2026-04-06
 **Scope:** All `UFSECP_API` exported functions + internal library capabilities
-**Total API functions:** 210
+**Total API functions:** 212
 
 ## Legend
 
@@ -360,7 +360,7 @@
 
 ---
 
-## 20. Zero-Knowledge Proofs (6 functions)
+## 20. Zero-Knowledge Proofs (8 functions)
 
 | Function | Unit Test | Fuzz | Adversarial | Differential | CT Path | GPU | Ext. Vectors | Zeroization |
 |----------|-----------|------|-------------|--------------|---------|-----|-------------|-------------|
@@ -368,10 +368,12 @@
 | `ufsecp_zk_knowledge_verify` | Y | - | Y | - | N/A (public) | Y | - | N/A |
 | `ufsecp_zk_dleq_prove` | Y | - | Y | - | Y | Y | - | Y |
 | `ufsecp_zk_dleq_verify` | Y | - | Y | - | N/A | Y | - | N/A |
+| `ufsecp_bip374_dleq_prove` | Y | - | Y | - | Y | - | Y (BIP-374 CSV) | Y |
+| `ufsecp_bip374_dleq_verify` | Y | - | Y | - | N/A (public) | - | Y (BIP-374 CSV) | N/A |
 | `ufsecp_zk_range_prove` | Y | - | - | - | Y | Y | - | Y |
 | `ufsecp_zk_range_verify` | Y | - | - | - | N/A | Y | - | N/A |
 
-**Test files:** `audit/test_ffi_round_trip.cpp`, `audit/test_adversarial_protocol.cpp`
+**Test files:** `audit/test_ffi_round_trip.cpp`, `audit/test_adversarial_protocol.cpp`, `audit/test_bip374_dleq_vectors.cpp` (BIP-374: all official CSV rows via C++ and C ABI; CPU only, no GPU path)
 **GPU:** CUDA (`src/cuda/include/zk.cuh`), OpenCL (`src/opencl/kernels/secp256k1_zk.cl`, `secp256k1_ct_zk.cl`), Metal (`src/metal/shaders/secp256k1_zk.h`, `secp256k1_ct_zk.h`)
 **Bulletproof generator table:** CUDA (`bp_gen_table.cuh`), OpenCL (`secp256k1_bp_gen_table.cl`), Metal (`secp256k1_bp_gen_table.h`)
 

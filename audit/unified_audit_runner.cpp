@@ -147,6 +147,7 @@ int test_musig2_frost_protocol_run();
 int test_musig2_frost_advanced_run();
 int test_frost_kat_run();
 int test_musig2_bip327_vectors_run();
+int test_bip374_dleq_vectors_run();   // BIP-374 DLEQ official vectors (ZK module)
 
 // ============================================================================
 // Forward declarations -- Cross-ABI / FFI round-trip tests
@@ -945,6 +946,11 @@ static const AuditModule ALL_MODULES[] = {
 #endif // SECP256K1_HAS_FROST
     { "wycheproof_ecdsa",  "Wycheproof ECDSA secp256k1 vectors",          "standard_vectors", test_wycheproof_ecdsa_run, false },
     { "wycheproof_ecdh",   "Wycheproof ECDH secp256k1 vectors",           "standard_vectors", test_wycheproof_ecdh_run, false },
+#if SECP256K1_HAS_ZK
+    // advisory=false: CPU-only. Every official BIP-374 generate/verify CSV row
+    // (bitcoin/bips@8455d73d) via C++ and C ABI + fail-closed negative fixtures.
+    { "bip374_dleq_vectors", "BIP-374 DLEQ official vectors (C++ + C ABI) and negative fixtures", "standard_vectors", test_bip374_dleq_vectors_run, false },
+#endif // SECP256K1_HAS_ZK
 
     // ===================================================================
     // Section 5: Fuzzing & Adversarial Attack Resilience

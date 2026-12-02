@@ -65,6 +65,7 @@ All use the `secp256k1::ct::` namespace internally.
 | `ufsecp_taproot_tweak_seckey` | `taproot_tweak_seckey(sk, merkle)` | Secret key tweak |
 | `ufsecp_pedersen_blind_sum` | `blind factor sum` | Blinding factors |
 | `ufsecp_zk_dleq_prove` | `dleq_prove(sk)` | ZK prove with secret |
+| `ufsecp_bip374_dleq_prove` | `bip374::GenerateProof(a)` | BIP-374 DLEQ prove; a and nonce k secret |
 | `ufsecp_zk_knowledge_prove` | `prove_knowledge(sk)` | ZK prove with secret |
 | `ufsecp_zk_range_proof_create` | `create_range_proof` | Range proof (blinding) |
 
@@ -117,6 +118,7 @@ No secret data flows through them.
 | `ufsecp_pedersen_verify_tally` | `verify_tally(inputs, outputs)` | Public verify |
 | `ufsecp_pedersen_switch_commit` | `switch_commit(v, r)` | Public commitment |
 | `ufsecp_zk_dleq_verify` | `dleq_verify(proof)` | Public verify |
+| `ufsecp_bip374_dleq_verify` | `bip374::VerifyProof(proof)` | Public verify (BIP-374) |
 | `ufsecp_zk_knowledge_verify` | `verify_knowledge(proof, P)` | Public verify |
 | `ufsecp_zk_range_proof_verify` | `verify_range_proof` | Public verify |
 | `ufsecp_taproot_output_key` | `taproot_output_key(xpub, merkle)` | Public key |

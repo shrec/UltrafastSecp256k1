@@ -1842,6 +1842,12 @@ def populate_edges(cur: sqlite3.Cursor):
             'src/cpu/src/bch_schnorr.cpp',
             'src/cpu/src/impl/ufsecp_bch_schnorr.cpp',
         ],
+        # BIP-374 DLEQ: official generate/verify CSV vectors through the C++
+        # engine and the C ABI wrapper, plus fail-closed negative fixtures
+        'bip374_dleq_vectors': [
+            'src/cpu/src/bip374.cpp',
+            'src/cpu/src/impl/ufsecp_bip374.cpp',
+        ],
     }
     for test, files in test_coverage.items():
         for f in files:
@@ -2267,6 +2273,9 @@ def populate_abi_routing(cur: sqlite3.Cursor):
         ('ufsecp_zk_knowledge_verify', 'verify_knowledge(proof, P)', 'fast', 0),
         ('ufsecp_zk_dleq_prove', 'dleq_prove(sk)', 'ct', 0),
         ('ufsecp_zk_dleq_verify', 'dleq_verify(proof)', 'fast', 0),
+        # BIP-374 DLEQ (spec-exact): prove is CT in a and k; verify is public
+        ('ufsecp_bip374_dleq_prove', 'bip374::GenerateProof(a)', 'ct', 0),
+        ('ufsecp_bip374_dleq_verify', 'bip374::VerifyProof(proof)', 'fast', 0),
         # Wallet / Coins
         ('ufsecp_coin_address', 'coin_address(coin, pubkey)', 'fast', 0),
         ('ufsecp_coin_address_validate', 'coin_address_validate(coin, addr)', 'fast', 0),

@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **BIP-374 DLEQ proofs (spec-exact).** This is the DLEQ used by BIP-375
+  silent-payment PSBTs.
+  - C++: `secp256k1::bip374::GenerateProof(a, B, r, G, m)` and
+    `VerifyProof(A, B, C, proof, G, m)` in `secp256k1/bip374.hpp`.
+  - C ABI: `ufsecp_bip374_dleq_prove` / `ufsecp_bip374_dleq_verify`, with
+    `UFSECP_BIP374_DLEQ_PROOF_LEN` (64). `msg32` is nullable: NULL means "no
+    message", which differs from 32 zero bytes.
+  - Uses the `BIP0374/aux`, `BIP0374/nonce` and `BIP0374/challenge` tagged
+    hashes. G may be any point, not only the generator.
+  - Generation is constant-time in `a` and the nonce:
+    - `a` is parsed strictly (0 and >= n are rejected);
+    - point multiplications go through `ct::generator_mul` / `ct::scalar_mul`;
+    - `s = k + e*a` uses CT scalar ops;
+    - secrets are erased on every return path.
+  - `proof_out` is zeroed on every C ABI failure. Verification is
+    variable-time; its inputs are public.
+  - Built with the existing `SECP256K1_BUILD_ZK` option.
+  - Separate from, and not wire-compatible with, `zk::dleq_*` /
+    `ufsecp_zk_dleq_*`, which are unchanged.
+  - Guarded by `bip374_dleq_vectors`. It runs every row of the official
+    generate/verify CSV vectors through both APIs, plus fail-closed negatives.
+
 ### Fixed
 - **Metal: the constant-time signers reject a zero private key.**
   - `ct_ecdsa_sign_metal`, `ct_ecdsa_sign_recoverable_metal` and

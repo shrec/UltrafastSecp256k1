@@ -1,5 +1,49 @@
 # Audit Changelog
 
+## 2026-12-02 - BIP-374 DLEQ proofs: spec-exact API, official vectors, fail-closed C ABI
+
+**Surface.** New `secp256k1::bip374::GenerateProof` / `VerifyProof`
+(`src/cpu/include/secp256k1/bip374.hpp`, `src/cpu/src/bip374.cpp`) and the C ABI
+`ufsecp_bip374_dleq_prove` / `ufsecp_bip374_dleq_verify`
+(`src/cpu/src/impl/ufsecp_bip374.cpp`, included by `ufsecp_impl.cpp`), gated by
+the existing `SECP256K1_BUILD_ZK` option. Tagged hashes `BIP0374/aux`,
+`BIP0374/nonce` and `BIP0374/challenge`; G may be any valid point. The existing
+`zk::dleq_*` / `ufsecp_zk_dleq_*` ("ZK/..." tags) are unchanged and not
+wire-compatible with BIP-374.
+
+**CT/VT boundary.** Generation is constant-time in the secrets:
+- `a` is parsed with `Scalar::parse_bytes_strict_nonzero` (0 and >= n rejected,
+  no reduction).
+- A = a*G, C = a*B, R1 = k*G and R2 = k*B use `ct::generator_mul` when G is the
+  generator and `ct::scalar_mul` otherwise; s = k + e*a uses `ct::scalar_mul` /
+  `ct::scalar_add`; k = 0 is tested with `ct::scalar_is_zero`.
+- B and G are rejected when infinite or off-curve (`ct::point_is_on_curve`)
+  before any multiplication by `a`, so C = a*B cannot act as an invalid-curve
+  oracle. These branches are on public inputs only.
+- Secret state (`a`, the aux hash, the masked t, the nonce hash context, rand,
+  k, e*a, s and s bytes) lives in one `SecretState` object whose destructor
+  securely erases it on every return path; the local proof copy is erased
+  after it is copied out or when the self-verify fails.
+Verification is variable-time; A, B, C, G, m and the proof are public.
+
+**C ABI.** `msg32` is nullable (NULL = no message, distinct from 32 zero
+bytes). NULL required args return `UFSECP_ERR_NULL_ARG`, a = 0 or >= n
+`UFSECP_ERR_BAD_KEY`, undecodable or infinity point encodings
+`UFSECP_ERR_BAD_PUBKEY`, e or s >= n in a proof `UFSECP_ERR_BAD_INPUT`, and a
+non-verifying proof `UFSECP_ERR_VERIFY_FAIL`. `proof_out` is zeroed on every
+prove failure.
+
+**Evidence.** CAAS module `bip374_dleq_vectors`
+(`audit/test_bip374_dleq_vectors.cpp`, standard_vectors, advisory=false). It
+runs all 14 `test_vectors_generate_proof.csv` and 17
+`test_vectors_verify_proof.csv` rows from bitcoin/bips@8455d73d (embedded with
+attribution) byte-exactly through both the C++ API and the C ABI, plus
+fail-closed negatives: every single-bit flip of e||s, wrong / dropped / added
+message, swapped B/C, A = (a+1)*G, undecodable and infinity encodings of
+A/B/C/G, a = 0 / n / n+1 / 2^256-1, NULL args with a zeroed `proof_out`, e or
+s >= n, and C++ vs C ABI byte parity on derived statements with the generator
+and a custom G. The advisory ceiling is unchanged.
+
 ## 2026-12-02 - CWD-independence probe directory chosen outside any source tree
 
 `regression_audit_source_root_cwd_independence` [1] chdirs to

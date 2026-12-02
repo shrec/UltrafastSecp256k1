@@ -1627,6 +1627,48 @@ bool dleq_verify(
 
 ---
 
+### BIP-374 DLEQ Proofs (`secp256k1/bip374.hpp`)
+
+Spec-exact BIP-374. Separate from `zk::dleq_prove` / `zk::dleq_verify` above:
+different tagged hashes (`BIP0374/aux`, `BIP0374/nonce`, `BIP0374/challenge`),
+different transcript order (A, B, C, G, R1, R2, m') and wire format
+`bytes(32, e) || bytes(32, s)`. Built with `SECP256K1_BUILD_ZK`.
+
+```cpp
+namespace secp256k1::bip374 {
+inline constexpr std::size_t kProofSize = 64;
+using Proof = std::array<std::uint8_t, kProofSize>;
+
+// GenerateProof(a, B, r, G, m). Constant-time in a and the nonce k.
+// Fails (returns false, proof_out zeroed) if a == 0 or a >= n (strict parse),
+// B or G is infinity, k == 0, or the spec's self-verification fails.
+// m32 == nullptr means "no message"; it differs from 32 zero bytes.
+bool GenerateProof(const std::array<std::uint8_t, 32>& a32,
+                   const fast::Point& B,
+                   const std::array<std::uint8_t, 32>& r32,
+                   const fast::Point& G,
+                   const std::array<std::uint8_t, 32>* m32,
+                   Proof& proof_out);
+
+// VerifyProof(A, B, C, proof, G, m). Variable-time (public inputs).
+// Fails if A, B, C or G is infinity, e >= n or s >= n, R1 = s*G - e*A or
+// R2 = s*B - e*C is infinity, or the recomputed challenge differs from e.
+bool VerifyProof(const fast::Point& A, const fast::Point& B,
+                 const fast::Point& C, const Proof& proof,
+                 const fast::Point& G,
+                 const std::array<std::uint8_t, 32>* m32);
+}
+```
+
+CT/VT boundary: `a` is parsed with `Scalar::parse_bytes_strict_nonzero`; A = a*G,
+C = a*B, R1 = k*G and R2 = k*B use `ct::generator_mul` (when G is the
+generator) or `ct::scalar_mul`; s = k + e*a uses `ct::scalar_mul` and
+`ct::scalar_add`. The parsed a, k, e*a, s, the aux hash, t, the nonce hash
+state and its output are erased on every return path. C ABI:
+[`ufsecp_bip374_dleq_prove` / `ufsecp_bip374_dleq_verify`](#c-abi-bip374).
+
+---
+
 ### Bulletproof Range Proof
 
 Proves committed value is in [0, 2^64) without revealing the value. Based on
@@ -2848,6 +2890,37 @@ Size constants: `UFSECP_ZK_KNOWLEDGE_PROOF_LEN` (64), `UFSECP_ZK_DLEQ_PROOF_LEN`
 | `ufsecp_zk_range_verify` | `(ctx, commitment33, proof, proof_len) -> error_t` | Verify Bulletproof range proof |
 | `ufsecp_zk_ecdsa_snark_witness` | `(ctx, msg32, pubkey33, sig64, witness_out*) -> error_t` | ECDSA SNARK witness (760 bytes) — ForeignFieldLimbs decomposition for PLONK/Halo2 |
 | `ufsecp_zk_schnorr_snark_witness` | `(ctx, msg32, pubkey_x32, sig64, witness_out*) -> error_t` | BIP-340 Schnorr SNARK witness (472 bytes) — ForeignFieldLimbs decomposition for PLONK/Halo2 |
+
+<a id="c-abi-bip374"></a>
+#### BIP-374 DLEQ Proofs
+
+Spec-exact BIP-374 ("Discrete Log Equality Proofs", used by BIP-375 silent-payment
+PSBTs). Tagged hashes `BIP0374/aux`, `BIP0374/nonce`, `BIP0374/challenge`;
+proof = `bytes(32, e) || bytes(32, s)`. Not interchangeable with
+`ufsecp_zk_dleq_*`, which uses `ZK/...` tags and a different transcript.
+Size constant: `UFSECP_BIP374_DLEQ_PROOF_LEN` (64). Built with `SECP256K1_BUILD_ZK`.
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `ufsecp_bip374_dleq_prove` | `(ctx, secret_a[32], B33, aux_rand[32], G33, msg32 /*nullable*/, proof_out[64]) -> error_t` | GenerateProof(a, B, r, G, m): proves A = a*G and C = a*B share a. CT in `a` and the nonce |
+| `ufsecp_bip374_dleq_verify` | `(ctx, A33, B33, C33, proof[64], G33, msg32 /*nullable*/) -> error_t` | VerifyProof(A, B, C, proof, G, m). Variable-time (public inputs) |
+
+- `msg32 == NULL` means "no message" (m' is empty). It is a different input from
+  32 zero bytes and yields a different proof.
+- `G33` may be any curve point, not only the secp256k1 generator.
+- Prove errors: `UFSECP_ERR_NULL_ARG` (any required pointer NULL),
+  `UFSECP_ERR_BAD_KEY` (`a == 0` or `a >= n`, strict, no reduction),
+  `UFSECP_ERR_BAD_PUBKEY` (`B33` / `G33` not a valid compressed point),
+  `UFSECP_ERR_INTERNAL` (derived nonce zero or self-verification failed;
+  negligible probability). `proof_out` is zeroed first whenever it is non-NULL,
+  so it holds 64 zero bytes after every failure.
+- Verify errors: `UFSECP_ERR_NULL_ARG`, `UFSECP_ERR_BAD_PUBKEY` (any point
+  undecodable; the point at infinity has no 33-byte encoding),
+  `UFSECP_ERR_BAD_INPUT` (`e >= n` or `s >= n`), `UFSECP_ERR_VERIFY_FAIL`
+  (R1 or R2 is infinity, or the challenge does not match).
+- Evidence: CAAS module `bip374_dleq_vectors` (`audit/test_bip374_dleq_vectors.cpp`)
+  runs all 14 generate and 17 verify rows of the official CSV vectors through
+  both this ABI and the C++ API.
 
 <a id="c-abi-multicoin"></a>
 ### Multi-Coin Wallet

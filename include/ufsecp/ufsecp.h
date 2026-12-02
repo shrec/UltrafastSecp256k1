@@ -1352,6 +1352,54 @@ UFSECP_API ufsecp_error_t ufsecp_zk_dleq_verify(
     const uint8_t G33[33], const uint8_t H33[33],
     const uint8_t P33[33], const uint8_t Q33[33]);
 
+/* -- BIP-374 DLEQ proofs (spec-exact, "BIP0374/..." tags) -------------------
+ * Discrete Log Equality proofs as specified by BIP-374 (used by BIP-375
+ * silent-payment PSBTs). Wire-incompatible with ufsecp_zk_dleq_*: different
+ * tagged hashes and transcript. Proof = bytes(32, e) || bytes(32, s).
+ * Points are 33-byte compressed SEC1 encodings; the point at infinity has no
+ * 33-byte encoding, so any undecodable point (bad prefix, x >= p, x not on
+ * the curve) is rejected as UFSECP_ERR_BAD_PUBKEY.
+ * msg32 is OPTIONAL: pass NULL for "no message". NULL and 32 zero bytes are
+ * different inputs and produce different proofs. Built with SECP256K1_BUILD_ZK. */
+#define UFSECP_BIP374_DLEQ_PROOF_LEN   64  /**< 32 e + 32 s */
+
+/** BIP-374 GenerateProof(a, B, r, G, m): prove A = a*G and C = a*B share a.
+ *  Constant-time in secret_a and the derived nonce.
+ *  proof_out is zeroed first whenever it is non-NULL, so it holds 64 zero
+ *  bytes after EVERY failure.
+ *  @return UFSECP_OK on success;
+ *          UFSECP_ERR_NULL_ARG if ctx, secret_a, B33, aux_rand, G33 or
+ *            proof_out is NULL (msg32 may be NULL);
+ *          UFSECP_ERR_BAD_KEY if secret_a is zero or >= n;
+ *          UFSECP_ERR_BAD_PUBKEY if B33 or G33 does not decode to a point;
+ *          UFSECP_ERR_INTERNAL if the derived nonce is zero or the spec's
+ *            self-verification fails (negligible probability). */
+UFSECP_API ufsecp_error_t ufsecp_bip374_dleq_prove(
+    ufsecp_ctx* ctx,
+    const uint8_t secret_a[32],
+    const uint8_t B33[33],
+    const uint8_t aux_rand[32],
+    const uint8_t G33[33],
+    const uint8_t* msg32,
+    uint8_t proof_out[UFSECP_BIP374_DLEQ_PROOF_LEN]);
+
+/** BIP-374 VerifyProof(A, B, C, proof, G, m). Variable-time (public inputs).
+ *  @return UFSECP_OK if the proof is valid;
+ *          UFSECP_ERR_NULL_ARG if ctx, A33, B33, C33, proof or G33 is NULL
+ *            (msg32 may be NULL);
+ *          UFSECP_ERR_BAD_PUBKEY if A33, B33, C33 or G33 does not decode;
+ *          UFSECP_ERR_BAD_INPUT if e >= n or s >= n;
+ *          UFSECP_ERR_VERIFY_FAIL if R1 or R2 is infinity or the challenge
+ *            does not match. */
+UFSECP_API ufsecp_error_t ufsecp_bip374_dleq_verify(
+    ufsecp_ctx* ctx,
+    const uint8_t A33[33],
+    const uint8_t B33[33],
+    const uint8_t C33[33],
+    const uint8_t proof[UFSECP_BIP374_DLEQ_PROOF_LEN],
+    const uint8_t G33[33],
+    const uint8_t* msg32);
+
 /** Bulletproof range proof: prove commitment hides value in [0, 2^64).
  *  proof_len: in = buffer size, out = actual proof size. */
 UFSECP_API ufsecp_error_t ufsecp_zk_range_prove(
