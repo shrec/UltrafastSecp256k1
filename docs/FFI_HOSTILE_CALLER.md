@@ -2,6 +2,78 @@
 
 **Last updated**: 2026-12-02 | **Version**: 4.7.0
 
+### 2026-12-02 - `ufsecp_bip445_*` (BIP-445 FROST signing, DRAFT spec) hostile-caller contract (paired with `include/ufsecp/ufsecp.h`)
+
+Eight new stable functions implement BIP-445 "FROST Signing Protocol for BIP340
+Signatures" (DRAFT, Version 0.12.1, reference implementation and vectors at
+upstream commit `ba299badfbe647e670686de75578dd501a627028`); C ABI unit
+`src/cpu/src/impl/ufsecp_bip445.cpp`, engine `src/cpu/src/bip445.cpp`. They are
+separate from `ufsecp_frost_*`, which is unchanged.
+
+- **Order of checks.** Each wrapper checks only NULL pointers and list counts,
+  then calls `secp256k1::bip445`. That function runs the spec's checks in the
+  reference's order, so the first failing spec condition is the one reported.
+  No secret is parsed at the ABI gate ahead of a session check.
+- **Zeroed outputs.** Every output buffer (`secnonce_out`, `pubnonce_out`,
+  `aggnonce_out`, `psig32_out`, `sig64_out`, `tweaked_pk33_out`,
+  `tweaked_xonly32_out`) is zeroed first whenever it is non-NULL, including when
+  `ctx` is NULL. It therefore holds zeros after every failure. The optional
+  `blame_out` / `culprit_out` are set to `UFSECP_BIP445_BLAME_NONE` / 0 on entry.
+- **Secnonce (sign).** `ufsecp_bip445_sign` copies the 64-byte secnonce into
+  an erasing holder and zeroes the caller's buffer before any other check. Even
+  a NULL-argument reject consumes it. A second call with the same buffer fails
+  with `UFSECP_ERR_BAD_INPUT` and "The first half of secnonce is out of range.".
+- **NULL arguments.** A NULL `ctx`, required pointer, or required output ->
+  `UFSECP_ERR_NULL_ARG`. A NULL data pointer with a nonzero count -> NULL_ARG:
+  this covers `ids`/`u`, `tweaks32`/`n_tweaks`, `is_xonly`/`n_is_xonly`,
+  `msg`/`msg_len`, `extra_in`/`extra_in_len`, `pubnonces`, `psigs`/`n_psigs`
+  and `pubshares33`/`n`. Optional inputs where a NULL pointer means "absent":
+  - nonce_gen: `secshare32`, `signer_id`, `pubshare33`, `thresh_pk_xonly32`,
+    `msg` (absent differs from empty), `extra_in`;
+  - sign, deterministic_sign and partial_sig_agg: `pubshares33`;
+  - deterministic_sign: `aggothernonce66` (must be NULL iff u = 1) and
+    `aux_rand32`.
+- **Counts.** A list count above 65536 -> `UFSECP_ERR_BAD_INPUT` before any
+  read. The spec bounds themselves (n <= 128, 1 <= t <= n, t <= u <= n) are
+  reported with their spec messages.
+- **extra_in length (nonce_gen).** `extra_in_len > 0xFFFFFFFF` ->
+  `UFSECP_ERR_BAD_INPUT` ("The extra_in input is too long."), checked before
+  `extra_in` is read or copied, with both outputs zeroed. The spec's 4-byte
+  length prefix cannot encode it, so it is never truncated.
+- **Error codes.**
+  - A spec ValueError -> `UFSECP_ERR_BAD_INPUT`, and `ufsecp_last_error_msg()`
+    returns the spec's exact message (for example "The ids list contains
+    duplicate elements.", "The id at index 1 must satisfy 0 <= id <= n - 1.").
+    Exceptions: an out-of-range secshare, or a secshare that does not match the
+    signer's pubshare, -> `UFSECP_ERR_BAD_KEY`. An undecodable `thresh_pk33` or
+    pubshare -> `UFSECP_ERR_BAD_PUBKEY`.
+  - A spec InvalidContributionError -> `UFSECP_ERR_BAD_INPUT` with the culprit
+    reported. `*blame_out = UFSECP_BIP445_BLAME_SIGNER` sets `*culprit_out` to
+    the position in the input list. `UFSECP_BIP445_BLAME_COORDINATOR` is the
+    spec's `signer_index = None`. The contribution kind is fixed per function:
+    - nonce_agg, partial_sig_verify: pubnonce;
+    - sign: aggnonce;
+    - deterministic_sign: aggothernonce;
+    - partial_sig_agg: psig.
+  - partial_sig_verify: only a well-formed but invalid partial signature ->
+    `UFSECP_ERR_VERIFY_FAIL`. This covers psig >= n and a failed equation.
+    An undecodable pubnonce -> `UFSECP_ERR_BAD_INPUT`, blamed on its position
+    (`UFSECP_BIP445_BLAME_SIGNER`). An undecodable pubshare ->
+    `UFSECP_ERR_BAD_PUBKEY`.
+  - A derived nonce of zero or a failed self-verification (negligible
+    probability) -> `UFSECP_ERR_INTERNAL`.
+- **Encodings.**
+  - Points are 33-byte compressed encodings. The prefix must be 02 or 03, x < p,
+    and x must be on the curve.
+  - An aggnonce half may be 33 zero bytes, which is the point at infinity and
+    valid per spec. A pubnonce half or an aggothernonce half may not.
+  - Tweaks and psigs must be < n.
+  - `is_xonly[i] != 0` marks an x-only tweak.
+- **Tests.** `audit/test_bip445_vectors.cpp` (module `bip445_vectors`) runs
+  every case of the 7 reference vector files through the ABI. It also runs the
+  NULL / zero-output / reuse / culprit fixtures listed in
+  `docs/EXPLOIT_TEST_CATALOG.md` (BIP445-V, BIP445-N1..N7).
+
 ### 2026-12-02 - `ufsecp_schnorr_halfagg_aggregate` / `_inc_aggregate` / `_verify` hostile-caller contract (paired with `include/ufsecp/ufsecp.h`)
 
 Three new stable functions implement half-aggregation of BIP-340 signatures

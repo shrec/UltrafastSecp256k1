@@ -2,6 +2,60 @@
 
 **UltrafastSecp256k1 v4.7.0** -- FAST / CT Dual-Layer Architecture (CPU + GPU)
 
+### 2026-12-02 - BIP-445 FROST signing for BIP340 (DRAFT spec) in the C++ API and the C ABI
+
+`secp256k1::bip445` (`src/cpu/include/secp256k1/bip445.hpp`,
+`src/cpu/src/bip445.cpp`) and the C ABI `ufsecp_bip445_*` (8 functions)
+implement BIP 445 "FROST Signing Protocol for BIP340 Signatures". That
+specification is a **DRAFT**: Version 0.12.1, with the reference implementation
+and vectors at upstream commit `ba299badfbe647e670686de75578dd501a627028`. The
+tags `BIP0445/aux`, `BIP0445/nonce`, `BIP0445/noncecoef` and
+`BIP0445/deterministic/nonce`, the encodings and every check come from that
+commit, and they will follow the spec if it changes. The module is separate
+from the older `frost_*` API. That API conforms to BIP-445 only in its Lagrange
+coefficient (under `x = id + 1`), which is reused here.
+
+**Claim (constant-time in the secrets):** NonceGen, Sign and DeterministicSign
+are constant-time in the secrets:
+- secshare is parsed with `Scalar::parse_bytes_strict_nonzero`;
+- the secnonce halves are parsed strictly and nonzero;
+- the NonceGen rand / secshare and the DeterministicSign aux_rand and masked
+  share enter only SHA-256;
+- k1, k2 are reduced branch-free (`Scalar::from_bytes`);
+- every product with a secret uses `ct::scalar_mul` / `ct::scalar_add` /
+  `ct::generator_mul`;
+- the R-parity and key-parity negations use `ct::scalar_cneg` (public mask) or
+  a CT multiply by the public sign `g * gacc`;
+- every secret copy is erased on every return path.
+
+Sign consumes the secnonce: it is zeroed on every return path, success or
+failure, in both the C++ and the C ABI. A reused secnonce is therefore rejected,
+not signed with. The signer lookup in `ids` is fail-closed (`{index, found}`).
+
+**Claim (variable-time by design):** these functions take public inputs only
+and are variable-time (CT-VERIFY):
+- ValidateThresholdInfo, ThreshPubkeyAndTweak / ApplyTweak;
+- NonceAgg, GetSessionValues;
+- PartialSigVerify, PartialSigAgg.
+
+The C++ API takes only byte encodings, never `fast::Point`. Every point is
+decoded strictly (02/03 prefix, x < p, on the curve), so no off-curve point
+can reach a multiplication by a secret.
+
+**Non-claims (spec semantics):**
+- NonceGen takes caller randomness, `rand32`. It is the spec's
+  nonce_gen_internal. Reusing `rand32` with the same other inputs reproduces the
+  secnonce, so the caller must supply fresh randomness every time.
+- Without the optional pubshares list, Sign cannot detect a secshare that
+  belongs to a different participant; the spec behaves the same way.
+- Partial-signature verification needs the pubshares.
+
+Validation: `audit/test_bip445_vectors.cpp` (module `bip445_vectors`,
+advisory=false). It runs every case of the 7 vector files through both APIs,
+the negative fixtures, and trusted-dealer -> sign -> `schnorr_verify` end to
+end. Hostile-caller contract: `docs/FFI_HOSTILE_CALLER.md` (2026-12-02 BIP-445
+entry).
+
 ### 2026-12-02 - BIP-340 half-aggregation (DRAFT spec) in the C++ API and the C ABI
 
 `secp256k1::halfagg::Aggregate` / `IncAggregate` / `VerifyAggregate`

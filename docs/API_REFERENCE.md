@@ -1714,6 +1714,74 @@ bool  VerifyAggregate(const AggSig& aggsig, const std::vector<PubkeyMsg>& pm_agg
 
 ---
 
+### BIP-445 FROST Signing for BIP340 (`secp256k1/bip445.hpp`) — DRAFT spec
+
+Spec-exact BIP 445 "FROST Signing Protocol for BIP340 Signatures". The
+specification is a **DRAFT**: Version 0.12.1, with the reference
+`frost_ref/signing.py` and vectors at commit
+`ba299badfbe647e670686de75578dd501a627028`. Namespace `secp256k1::bip445`.
+It is separate from the older `frost_*` API (`secp256k1/frost.hpp`): 1-based
+ids, RFC-9591-style binding, no tweaks. Of that API, only
+`frost_lagrange_coefficient` conforms (under `x = id + 1`), and it is reused
+here. Built with `SECP256K1_BUILD_FROST`.
+
+```cpp
+namespace secp256k1::bip445 {
+Error ValidateThresholdInfo(uint32_t t, const PlainPk& thresh_pk,
+                            const std::vector<std::optional<PlainPk>>& pubshares);
+Error TweakCtxInit(const PlainPk& thresh_pk, TweakContext& out);
+Error ApplyTweak(TweakContext& ctx, const Bytes32& tweak, bool is_xonly);
+Error ThreshPubkeyAndTweak(const PlainPk&, const std::vector<Bytes32>& tweaks,
+                           const std::vector<bool>& is_xonly, TweakContext& out);
+XonlyPk GetXonlyPk(const TweakContext&);  PlainPk GetPlainPk(const TweakContext&);
+Error NonceGen(const Bytes32& rand, const Bytes32* secshare, const uint32_t* signer_id,
+               const PlainPk* pubshare, const XonlyPk* thresh_pk_xonly,
+               const std::vector<uint8_t>* msg, const std::vector<uint8_t>* extra_in,
+               SecNonce& secnonce_out, PubNonce& pubnonce_out);
+Error NonceAgg(const std::vector<PubNonce>& pubnonces, AggNonce& aggnonce_out);
+Error GetSessionValues(const SessionContext& session, SessionValues& out);
+Error Sign(SecNonce& secnonce, const Bytes32& secshare, uint32_t signer_id,
+           const SessionContext& session, PartialSig& psig_out);
+Error DeterministicSign(const Bytes32& secshare, uint32_t signer_id,
+                        const AggNonce* aggothernonce, uint32_t n, uint32_t t,
+                        const std::vector<uint32_t>& ids, const std::vector<PlainPk>* pubshares,
+                        const PlainPk& thresh_pk, const std::vector<Bytes32>& tweaks,
+                        const std::vector<bool>& is_xonly, const std::vector<uint8_t>& msg,
+                        const Bytes32* aux_rand, PubNonce& pubnonce_out, PartialSig& psig_out);
+Error PartialSigVerify(const PartialSig& psig, const std::vector<PubNonce>& pubnonces,
+                       uint32_t n, uint32_t t, const std::vector<uint32_t>& ids,
+                       const std::vector<PlainPk>& pubshares, const PlainPk& thresh_pk,
+                       const std::vector<Bytes32>& tweaks, const std::vector<bool>& is_xonly,
+                       const std::vector<uint8_t>& msg, size_t i, bool& valid_out);
+Error PartialSigAgg(const std::vector<PartialSig>& psigs, const SessionContext& session,
+                    Signature& sig_out);
+std::string ErrorMessage(const Error&);
+}
+```
+
+Every `Error` names the spec failure. Either `ErrorMessage()` is the spec's
+exact ValueError text, or the status is `InvalidContribution` with `blame`
+(`Signer` with `index` = list position, or `Coordinator` for the spec's
+`signer_index = None`) and `contrib` (`Pubnonce` / `Aggnonce` /
+`Aggothernonce` / `Psig`). Checks run in the reference's order.
+
+Inputs are byte encodings only (no `fast::Point`), and every point is decoded
+strictly, so no off-curve point reaches a secret multiplication. On failure,
+outputs are zero.
+
+- Constant-time in the secrets: `NonceGen`, `Sign` and `DeterministicSign`.
+  secshare is parsed with `parse_bytes_strict_nonzero`, products go through the
+  `ct::` layer, and secrets are erased on every path.
+- `Sign` consumes the secnonce: it is zeroed on every return path, so a second
+  `Sign` with it fails.
+- The signer lookup is fail-closed.
+- Verification and aggregation are variable-time over public inputs.
+- `NonceGen` takes caller randomness; `rand` must be fresh for every call.
+
+C ABI: [`ufsecp_bip445_*`](#c-abi-bip445).
+
+---
+
 ### Bulletproof Range Proof
 
 Proves committed value is in [0, 2^64) without revealing the value. Based on
@@ -2915,6 +2983,67 @@ Input invariants enforced by the current implementation:
 | `ufsecp_frost_sign` | `(ctx, keypkg, nonce, msg32, nonce_commits, n_signers, partial_sig_out[36]) -> error_t` | Produce partial signature |
 | `ufsecp_frost_verify_partial` | `(ctx, partial_sig[36], verification_share33[33], nonce_commits, n_signers, msg32, group_pubkey32) -> error_t` | Verify partial signature |
 | `ufsecp_frost_aggregate` | `(ctx, partial_sigs, n, nonce_commits, n_signers, group_pubkey32, msg32, sig64_out) -> error_t` | Aggregate to final Schnorr sig |
+
+<a id="c-abi-bip445"></a>
+### BIP-445 FROST Signing for BIP340 (DRAFT spec)
+
+Spec-exact BIP 445 "FROST Signing Protocol for BIP340 Signatures". The
+specification is a **DRAFT**: Version 0.12.1, with the reference
+implementation and vectors at commit `ba299badfbe647e670686de75578dd501a627028`.
+The rules here follow that commit and may change with the spec. This API is
+separate from, and wire-incompatible with, `ufsecp_frost_*` above, which is
+unchanged.
+
+Conventions:
+- participant ids are 0-based, with `0 <= id <= n - 1` and `n <= 128`;
+- pubshares and `thresh_pk` are 33-byte compressed points;
+- secnonce (64) = `k1 || k2`, opaque and single-use;
+- pubnonce (66) = `cbytes(R1) || cbytes(R2)`;
+- aggnonce (66) = `cbytes_ext(R1) || cbytes_ext(R2)`, where 33 zero bytes is
+  infinity;
+- the message is any length.
+
+Constants: `UFSECP_BIP445_MAX_PARTICIPANTS`, `_SECNONCE_LEN`,
+`_PUBNONCE_LEN`, `_AGGNONCE_LEN`, `_PSIG_LEN`, and
+`UFSECP_BIP445_BLAME_NONE / _SIGNER / _COORDINATOR`. Built with
+`SECP256K1_BUILD_FROST`.
+
+The session parameters are shared by sign, deterministic_sign,
+partial_sig_verify and partial_sig_agg: `n, t, ids[u], pubshares33` (u x 33,
+NULL = absent where the spec allows), `thresh_pk33`, `tweaks32[n_tweaks]`,
+`is_xonly[n_is_xonly]` and `msg, msg_len`.
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `ufsecp_bip445_validate_threshold_info` | `(ctx, t, thresh_pk33, pubshares33, present, n) -> error_t` | ValidateThresholdInfo; `present[i] == 0` marks a missing share (NULL = all present) |
+| `ufsecp_bip445_thresh_pubkey_and_tweak` | `(ctx, thresh_pk33, tweaks32, n_tweaks, is_xonly, n_is_xonly, tweaked_pk33_out, tweaked_xonly32_out) -> error_t` | Plain / x-only tweaking; the x-only output is the BIP340 key the final signature verifies under |
+| `ufsecp_bip445_nonce_gen` | `(ctx, rand32, secshare32*, signer_id*, pubshare33*, thresh_pk_xonly32*, msg*, msg_len, extra_in*, extra_in_len, secnonce_out, pubnonce_out) -> error_t` | NonceGen with caller randomness (`rand32` must be fresh); `*` = optional (NULL = absent) |
+| `ufsecp_bip445_nonce_agg` | `(ctx, pubnonces, n, aggnonce_out, blame_out*, culprit_out*) -> error_t` | NonceAgg; an undecodable pubnonce is blamed on its position |
+| `ufsecp_bip445_sign` | `(ctx, secnonce, secshare32, signer_id, <session>, aggnonce, psig32_out, blame_out*, culprit_out*) -> error_t` | Sign; **consumes** (zeroes) `secnonce` on every path |
+| `ufsecp_bip445_deterministic_sign` | `(ctx, secshare32, signer_id, aggothernonce66*, <session>, aux_rand32*, pubnonce_out, psig32_out, blame_out*, culprit_out*) -> error_t` | DeterministicSign (last signer); aggothernonce NULL iff u = 1 |
+| `ufsecp_bip445_partial_sig_verify` | `(ctx, psig32, pubnonces, <session>, signer_index, blame_out*, culprit_out*) -> error_t` | PartialSigVerify: `OK` = valid, `VERIFY_FAIL` = invalid |
+| `ufsecp_bip445_partial_sig_agg` | `(ctx, psigs, n_psigs, <session>, aggnonce, sig64_out, blame_out*, culprit_out*) -> error_t` | PartialSigAgg -> 64-byte BIP340 signature |
+
+Errors:
+- A spec ValueError -> `UFSECP_ERR_BAD_INPUT`, and `ufsecp_last_error_msg()`
+  returns the spec's exact message. Exceptions: a secshare that is zero, >= n,
+  or does not match the signer's pubshare -> `BAD_KEY`; an undecodable
+  `thresh_pk` or pubshare -> `BAD_PUBKEY`.
+- A spec InvalidContributionError -> `BAD_INPUT` with `*blame_out = SIGNER` and
+  `*culprit_out` = list position, or `*blame_out = COORDINATOR` for the spec's
+  `signer_index = None`. The contribution kind is fixed per function:
+  - nonce_agg, partial_sig_verify: pubnonce;
+  - sign: aggnonce;
+  - deterministic_sign: aggothernonce;
+  - partial_sig_agg: psig.
+- `NULL_ARG` for a NULL required pointer, or a NULL data pointer with a
+  nonzero count.
+
+Every output is zeroed first, so it holds zeros after any failure.
+Constant-time: nonce_gen, sign and deterministic_sign. The other functions are
+variable-time over public inputs. Evidence: CAAS module `bip445_vectors`
+(`audit/test_bip445_vectors.cpp`), which runs every case of the 7 reference
+vector files through this ABI and the C++ API.
 
 <a id="c-abi-adaptor"></a>
 ### Adaptor Signatures

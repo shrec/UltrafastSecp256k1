@@ -2,6 +2,49 @@
 
 **Last updated**: 2026-12-02 | **Version**: 4.7.0
 
+### 2026-12-02 - BIP-445 FROST signing (DRAFT spec): secshare / secnonce lifecycle
+
+The `src/cpu/src/ufsecp_impl.cpp` change adds one header include
+(`secp256k1/bip445.hpp`) and the C ABI unit `impl/ufsecp_bip445.cpp`. That unit
+wraps the new `src/cpu/src/bip445.cpp`. Secrets: the secret share `secshare`,
+the secret nonce `secnonce = k1 || k2`, the NonceGen randomness `rand` and the
+DeterministicSign `aux_rand`.
+
+- **C ABI copies.** Each of the following sits under a `SecureEraseGuard`, so
+  it is erased on every return path, including every error return:
+  - the byte copy of `secshare` (sign, deterministic_sign; nonce_gen when
+    present);
+  - the copies of `rand` and `aux_rand`;
+  - the secnonce holder in sign;
+  - the secnonce produced by nonce_gen.
+
+  Every output buffer is zeroed before any check.
+- **Secnonce consumption.** `ufsecp_bip445_sign` copies the caller's secnonce
+  into its holder and zeroes the caller's buffer before any other check, NULL
+  arguments included. `bip445::Sign` does the same with its `SecNonce&`
+  argument: it moves the value into its `SecretState` and erases the caller's
+  copy first. A secnonce is therefore single use on every path, and a reuse
+  fails with "The first half of secnonce is out of range.". This is stricter
+  than the reference, which zeroes only after both halves parse.
+- **Engine (`NonceGen`, `Sign`, `DeterministicSign`).** Every derived secret
+  lives in one `SecretState` whose destructor calls `secure_erase` on each
+  field:
+  - the parsed share `d_` and the negated share `d = g*gacc*d_`;
+  - `k1`, `k2` and their R-parity-adjusted forms;
+  - `b*k2`, `e*a*d` and `s`;
+  - `rand' = secshare XOR hash_aux(rand)` and the masked share;
+  - the hash outputs;
+  - the internal secnonce copy;
+  - the SHA-256 contexts that absorbed a secret.
+
+  DeterministicSign's internal secnonce is consumed by its own call to `Sign`.
+- **Not secret.** The following are public and are not erased: the pubnonce
+  `(k1*G, k2*G)`, the participant's pubshare `d_*G`, the aggnonce, `b`, `R`,
+  `e`, the Lagrange coefficient, and the output partial signature.
+- `ValidateThresholdInfo`, the tweak functions, `NonceAgg`, `GetSessionValues`,
+  `PartialSigVerify` and `PartialSigAgg` take only public inputs and hold no
+  secret.
+
 ### 2026-12-02 - BIP-340 half-aggregation (DRAFT spec): no secret enters the new code
 
 The `src/cpu/src/ufsecp_impl.cpp` change adds one header include

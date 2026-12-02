@@ -1,5 +1,81 @@
 # Audit Changelog
 
+## 2026-12-02 - BIP-445 FROST signing for BIP340 (DRAFT spec): conformance of the existing FROST, C++ API, C ABI, reference vectors
+
+**Spec.** BIP 445 "FROST Signing Protocol for BIP340 Signatures", **DRAFT**,
+Version 0.12.1. It is pinned to the reference implementation
+(`frost_ref/signing.py`) and the vectors at upstream commit
+`ba299badfbe647e670686de75578dd501a627028`. ChillDKG requires it.
+
+**Step 1: the existing FROST measured against the vectors.** The existing
+`frost.hpp` / `ufsecp_frost_*` was driven with the vectors by a scratch
+harness, mapping each BIP-445 id to `id + 1`:
+
+| BIP-445 function | Existing counterpart | Result (measured) | First divergence |
+|---|---|---|---|
+| ValidateThresholdInfo | none | cannot be driven | no counterpart |
+| NonceGen | `frost_sign_nonce_gen` | 0/6 secnonces match | tag: `FROST_nonce_hiding`/`_binding` over `seed \|\| be32(id)` plus a reject-and-rehash scalar, vs `BIP0445/nonce` over length-prefixed rand'/id/pubshare/xonly/msg/extra_in plus a wrapping reduction |
+| NonceAgg | none | cannot be driven | no aggregate nonce: R is built from per-signer binding factors |
+| Sign | `frost_sign` | 0/18 psigs match (only the 32-byte-msg cases can be expressed) | binding factor: per-signer `rho_i = H("FROST_binding", cbytes(Y) \|\| be32(id) \|\| D\|\|E... \|\| msg32)`, vs one `b = H("BIP0445/noncecoef", be32(u) \|\| sorted ids \|\| aggnonce \|\| xonly(Q) \|\| msg)` with `R = R1 + b*R2` |
+| Lagrange | `frost_lagrange_coefficient` | **conforms**, 26/26 under `x = id + 1` | none; reused by the new code |
+| Key / R parity | in `frost_sign` | conforms without tweaks | no `gacc`; diverges as soon as a tweak is applied |
+| PartialSigVerify | `frost_verify_partial` | 0/18 of the expected BIP-445 psigs accepted | same binding-factor divergence |
+| DeterministicSign | none | cannot be driven | no counterpart |
+| PartialSigAgg | `frost_aggregate` | cannot be driven | the sig_agg vectors carry only the aggnonce, while the old API needs per-signer commitments; no `tacc` term |
+| Tweaks (plain / x-only) | none | cannot be driven | no `gacc` / `tacc` |
+
+Encoding: the old API also fixes the message at 32 bytes. The vectors use
+0-, 32- and 38-byte messages.
+
+**Step 2: new spec-exact surface beside the existing FROST.** `frost.hpp` /
+`frost.cpp` / `ufsecp_frost_*` are unchanged.
+- **C++.** `secp256k1::bip445` provides:
+  - ValidateThresholdInfo, TweakCtxInit / ApplyTweak / ThreshPubkeyAndTweak /
+    GetXonlyPk / GetPlainPk;
+  - NonceGen (the spec's nonce_gen_internal with caller `rand`), NonceAgg;
+  - ValidateSessionParams / GetSessionValues;
+  - Sign, DeterministicSign, PartialSigVerify, PartialSigAgg.
+
+  Inputs are byte encodings only.
+- **Errors.** Every error names the spec failure: ErrorMessage() is the exact
+  ValueError text, or InvalidContribution with the culprit (Signer position or
+  Coordinator) and the contribution kind. Checks run in the reference's order.
+- **C ABI.** Eight functions, `ufsecp_bip445_*` (count 173 -> 181). Each is a
+  NULL / count gate followed by the spec in order. The context error message is
+  the spec message, and culprits are reported through `blame_out` /
+  `culprit_out`. Outputs are zeroed on every failure.
+- **Build.** Built in the `SECP256K1_BUILD_FROST` source set. The CAAS row sits
+  under `SECP256K1_HAS_FROST`.
+
+**CT/VT boundary.**
+- Constant-time: NonceGen, Sign and DeterministicSign in secshare, secnonce,
+  rand and aux_rand. secshare uses `parse_bytes_strict_nonzero`; products go
+  through the `ct::` layer; `SecretState` erases on every path.
+- Sign consumes the secnonce on every path in both APIs. A reuse fails.
+- The signer lookup is fail-closed.
+- Variable-time (public inputs): threshold info, tweaks, NonceAgg,
+  GetSessionValues, PartialSigVerify and PartialSigAgg.
+
+**Evidence.** CAAS module `bip445_vectors` (standard_vectors, advisory=false,
+`audit/test_bip445_vectors.cpp`).
+- All 7 vector files are embedded verbatim with path and commit attribution.
+  Their SHA-256 is checked at runtime.
+- Every case passes through both APIs: threshold_info 41, nonce_gen 6,
+  nonce_agg 5, sign_verify 109, tweak 36, det_sign 88, sig_agg 28. This
+  includes every error case with the spec's message or culprit.
+- Every valid sig_agg output also passes `schnorr_verify`.
+- Negatives: secnonce reuse; unknown, out-of-range and duplicate id;
+  pubshare/secshare mismatch; infinity aggnonce half accepted while an
+  undecodable half blames the coordinator; tampered psig blamed on the right
+  signer; NULL args with zeroed outputs; C++ vs ABI parity.
+- End-to-end: trusted dealer (`BIP0445/trusted/keygen`) -> NonceGen ->
+  NonceAgg -> Sign -> PartialSigVerify -> PartialSigAgg -> `schnorr_verify` /
+  `ufsecp_schnorr_verify`. Covered for 1-of-1, 1-of-3, 2-of-3, 3-of-5 and
+  5-of-7, untweaked and with x-only and plain tweaks, including a
+  deterministic last signer.
+- Host check (scratch g++ build, because sandboxed CMake configure is blocked):
+  1252 checks pass, 0 fail.
+
 ## 2026-12-02 - BIP-340 half-aggregation (DRAFT spec): C++ API, C ABI, reference vectors
 
 **Surface.** New `secp256k1::halfagg::Aggregate` / `IncAggregate` /

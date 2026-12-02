@@ -1260,6 +1260,215 @@ UFSECP_API ufsecp_error_t ufsecp_frost_aggregate(
     const uint8_t msg32[32],
     uint8_t sig64_out[64]);
 
+/* -- BIP-445 FROST signing for BIP340 (DRAFT spec, Version 0.12.1) ---------
+ * Spec-exact BIP-445 ("BIP0445/..." tags), pinned to the reference
+ * implementation and vectors at upstream commit
+ * ba299badfbe647e670686de75578dd501a627028. SEPARATE from, and
+ * wire-incompatible with, ufsecp_frost_* above (1-based ids, RFC-9591-style
+ * binding, 32-byte messages, no tweaks); those functions are unchanged.
+ *
+ * Conventions (exactly as the spec):
+ *   - participant ids are 0-based, 0 <= id <= n - 1, n <= 128;
+ *   - pubshares / thresh_pk are 33-byte compressed points;
+ *   - secnonce = k1 || k2 (64 bytes, treat as OPAQUE and single-use),
+ *     pubnonce = cbytes(R1) || cbytes(R2) (66 bytes),
+ *     aggnonce = cbytes_ext(R1) || cbytes_ext(R2) (66 bytes; a half may be
+ *     33 zero bytes = point at infinity);
+ *   - msg is any length: msg may be NULL only when msg_len == 0.
+ * Session parameters (shared by sign / deterministic_sign / verify / agg):
+ *   n, t, ids[u] (uint32_t), pubshares33 (u * 33 bytes; NULL = absent where
+ *   the spec allows it), thresh_pk33, tweaks32 (n_tweaks * 32 bytes),
+ *   is_xonly (n_is_xonly bytes, 0 = plain tweak, non-zero = x-only tweak),
+ *   msg / msg_len. n_tweaks and n_is_xonly are separate so the spec's
+ *   length-mismatch check is reachable; tweaks32 / is_xonly may be NULL only
+ *   when their count is 0.
+ *
+ * Errors. A spec ValueError returns UFSECP_ERR_BAD_INPUT (BAD_KEY for an
+ * out-of-range secshare or a secshare that does not match the signer's
+ * pubshare; BAD_PUBKEY for an undecodable thresh_pk or pubshare) and sets
+ * ufsecp_last_error_msg() to the spec's exact message string. A spec
+ * InvalidContributionError returns UFSECP_ERR_BAD_INPUT and reports the
+ * culprit through the optional blame_out / culprit_out (either may be NULL):
+ *   *blame_out = UFSECP_BIP445_BLAME_SIGNER, *culprit_out = position of the
+ *                offending entry in the input list, or
+ *   *blame_out = UFSECP_BIP445_BLAME_COORDINATOR (the spec's signer_index =
+ *                None; *culprit_out = 0).
+ * The contribution kind is fixed per function: nonce_agg / partial_sig_verify
+ * -> pubnonce, sign -> aggnonce, deterministic_sign -> aggothernonce,
+ * partial_sig_agg -> psig. On every other outcome *blame_out =
+ * UFSECP_BIP445_BLAME_NONE and *culprit_out = 0.
+ * Every output buffer is zeroed first whenever it is non-NULL, so it holds
+ * zeros after EVERY failure. Built with SECP256K1_BUILD_FROST. */
+#define UFSECP_BIP445_MAX_PARTICIPANTS   128
+#define UFSECP_BIP445_SECNONCE_LEN       64   /**< k1 || k2 (opaque, single-use) */
+#define UFSECP_BIP445_PUBNONCE_LEN       66   /**< cbytes(R1) || cbytes(R2) */
+#define UFSECP_BIP445_AGGNONCE_LEN       66   /**< cbytes_ext(R1) || cbytes_ext(R2) */
+#define UFSECP_BIP445_PSIG_LEN           32
+#define UFSECP_BIP445_BLAME_NONE         0u
+#define UFSECP_BIP445_BLAME_SIGNER       1u
+#define UFSECP_BIP445_BLAME_COORDINATOR  2u
+
+/** BIP-445 ValidateThresholdInfo(t, thresh_pk, pubshares). Variable-time.
+ *  pubshares33 holds n entries of 33 bytes; present[i] == 0 marks entry i as
+ *  unavailable (its bytes are ignored); present == NULL means all present.
+ *  @return UFSECP_OK if the threshold info is valid;
+ *          UFSECP_ERR_NULL_ARG if ctx or thresh_pk33 is NULL, or pubshares33
+ *            is NULL with n > 0;
+ *          UFSECP_ERR_BAD_PUBKEY if thresh_pk33 or a present pubshare does not
+ *            decode;
+ *          UFSECP_ERR_BAD_INPUT for every other spec ValueError. */
+UFSECP_API ufsecp_error_t ufsecp_bip445_validate_threshold_info(
+    ufsecp_ctx* ctx,
+    uint32_t t,
+    const uint8_t thresh_pk33[33],
+    const uint8_t* pubshares33,
+    const uint8_t* present,
+    size_t n);
+
+/** BIP-445 thresh_pubkey_and_tweak: apply plain / x-only tweaks in order.
+ *  Variable-time. Outputs the tweaked threshold key (33-byte compressed) and
+ *  its x-only form (the BIP340 key the final signature verifies under).
+ *  @return UFSECP_OK; UFSECP_ERR_NULL_ARG; UFSECP_ERR_BAD_PUBKEY if
+ *          thresh_pk33 does not decode; UFSECP_ERR_BAD_INPUT if the counts
+ *          differ, a tweak is >= n, or a tweaked key is infinity. */
+UFSECP_API ufsecp_error_t ufsecp_bip445_thresh_pubkey_and_tweak(
+    ufsecp_ctx* ctx,
+    const uint8_t thresh_pk33[33],
+    const uint8_t* tweaks32, size_t n_tweaks,
+    const uint8_t* is_xonly, size_t n_is_xonly,
+    uint8_t tweaked_pk33_out[33],
+    uint8_t tweaked_xonly32_out[32]);
+
+/** BIP-445 NonceGen with caller randomness (the spec's nonce_gen_internal).
+ *  rand32 MUST be fresh uniform randomness on every call. Optional inputs
+ *  (NULL = absent): secshare32, signer_id (must be < 128), pubshare33,
+ *  thresh_pk_xonly32, msg (absent != empty), extra_in (absent == empty).
+ *  Constant-time in rand32 and secshare32.
+ *  @return UFSECP_OK; UFSECP_ERR_NULL_ARG if ctx, rand32, secnonce_out or
+ *          pubnonce_out is NULL, or msg / extra_in is NULL with a non-zero
+ *          length; UFSECP_ERR_BAD_INPUT if *signer_id >= 128, or if
+ *          extra_in_len > 0xFFFFFFFF ("The extra_in input is too long.",
+ *          rejected before extra_in is read; outputs zeroed);
+ *          UFSECP_ERR_INTERNAL if a derived nonce is zero (negligible). */
+UFSECP_API ufsecp_error_t ufsecp_bip445_nonce_gen(
+    ufsecp_ctx* ctx,
+    const uint8_t rand32[32],
+    const uint8_t* secshare32,
+    const uint32_t* signer_id,
+    const uint8_t* pubshare33,
+    const uint8_t* thresh_pk_xonly32,
+    const uint8_t* msg, size_t msg_len,
+    const uint8_t* extra_in, size_t extra_in_len,
+    uint8_t secnonce_out[UFSECP_BIP445_SECNONCE_LEN],
+    uint8_t pubnonce_out[UFSECP_BIP445_PUBNONCE_LEN]);
+
+/** BIP-445 NonceAgg(pubnonces). Variable-time. pubnonces holds n entries of
+ *  66 bytes. An undecodable pubnonce is an InvalidContributionError blamed on
+ *  its position (UFSECP_BIP445_BLAME_SIGNER).
+ *  @return UFSECP_OK; UFSECP_ERR_NULL_ARG; UFSECP_ERR_BAD_INPUT. */
+UFSECP_API ufsecp_error_t ufsecp_bip445_nonce_agg(
+    ufsecp_ctx* ctx,
+    const uint8_t* pubnonces, size_t n,
+    uint8_t aggnonce_out[UFSECP_BIP445_AGGNONCE_LEN],
+    uint32_t* blame_out, size_t* culprit_out);
+
+/** BIP-445 Sign(secnonce, secshare, signer_id, session_ctx).
+ *  Constant-time in secnonce and secshare. secnonce is CONSUMED: it is
+ *  overwritten with zeros on EVERY return path (whenever non-NULL), so a
+ *  second call with the same buffer fails with "The first half of secnonce is
+ *  out of range.". An undecodable aggnonce half is an InvalidContributionError
+ *  blamed on the coordinator. pubshares33 may be NULL.
+ *  @return UFSECP_OK; UFSECP_ERR_NULL_ARG; UFSECP_ERR_BAD_KEY (secshare zero /
+ *          >= n, or it does not match the signer's pubshare);
+ *          UFSECP_ERR_BAD_PUBKEY (a pubshare does not decode);
+ *          UFSECP_ERR_BAD_INPUT (every other spec error);
+ *          UFSECP_ERR_INTERNAL (failed self-verification, negligible). */
+UFSECP_API ufsecp_error_t ufsecp_bip445_sign(
+    ufsecp_ctx* ctx,
+    uint8_t secnonce[UFSECP_BIP445_SECNONCE_LEN],
+    const uint8_t secshare32[32],
+    uint32_t signer_id,
+    uint32_t n, uint32_t t,
+    const uint32_t* ids, size_t u,
+    const uint8_t* pubshares33,
+    const uint8_t thresh_pk33[33],
+    const uint8_t aggnonce[UFSECP_BIP445_AGGNONCE_LEN],
+    const uint8_t* tweaks32, size_t n_tweaks,
+    const uint8_t* is_xonly, size_t n_is_xonly,
+    const uint8_t* msg, size_t msg_len,
+    uint8_t psig32_out[UFSECP_BIP445_PSIG_LEN],
+    uint32_t* blame_out, size_t* culprit_out);
+
+/** BIP-445 DeterministicSign(secshare, signer_id, aggothernonce, ..., aux_rand).
+ *  Stateless signing for the LAST signer of a round. aggothernonce must be
+ *  NULL iff u == 1; aux_rand32 is optional (NULL = absent). Constant-time in
+ *  secshare32 and aux_rand32. An undecodable aggothernonce is an
+ *  InvalidContributionError blamed on the coordinator. Outputs this signer's
+ *  pubnonce (to be sent to the coordinator) and its partial signature.
+ *  @return as ufsecp_bip445_sign. */
+UFSECP_API ufsecp_error_t ufsecp_bip445_deterministic_sign(
+    ufsecp_ctx* ctx,
+    const uint8_t secshare32[32],
+    uint32_t signer_id,
+    const uint8_t* aggothernonce66,
+    uint32_t n, uint32_t t,
+    const uint32_t* ids, size_t u,
+    const uint8_t* pubshares33,
+    const uint8_t thresh_pk33[33],
+    const uint8_t* tweaks32, size_t n_tweaks,
+    const uint8_t* is_xonly, size_t n_is_xonly,
+    const uint8_t* msg, size_t msg_len,
+    const uint8_t* aux_rand32,
+    uint8_t pubnonce_out[UFSECP_BIP445_PUBNONCE_LEN],
+    uint8_t psig32_out[UFSECP_BIP445_PSIG_LEN],
+    uint32_t* blame_out, size_t* culprit_out);
+
+/** BIP-445 PartialSigVerify(psig, pubnonces, ..., i). Variable-time.
+ *  pubnonces and pubshares33 each hold u entries (66 / 33 bytes);
+ *  signer_index is the position i of the signer in ids. An undecodable
+ *  pubnonce is an InvalidContributionError blamed on its position.
+ *  @return UFSECP_OK if the partial signature is valid;
+ *          UFSECP_ERR_VERIFY_FAIL only for a well-formed but invalid psig
+ *            (psig >= n, or the verification equation fails);
+ *          UFSECP_ERR_NULL_ARG;
+ *          UFSECP_ERR_BAD_INPUT with blame (UFSECP_BIP445_BLAME_SIGNER,
+ *            culprit = its position) for an undecodable pubnonce;
+ *          UFSECP_ERR_BAD_PUBKEY if a pubshare does not decode;
+ *          UFSECP_ERR_BAD_INPUT (other spec errors). */
+UFSECP_API ufsecp_error_t ufsecp_bip445_partial_sig_verify(
+    ufsecp_ctx* ctx,
+    const uint8_t psig32[UFSECP_BIP445_PSIG_LEN],
+    const uint8_t* pubnonces,
+    uint32_t n, uint32_t t,
+    const uint32_t* ids, size_t u,
+    const uint8_t* pubshares33,
+    const uint8_t thresh_pk33[33],
+    const uint8_t* tweaks32, size_t n_tweaks,
+    const uint8_t* is_xonly, size_t n_is_xonly,
+    const uint8_t* msg, size_t msg_len,
+    size_t signer_index,
+    uint32_t* blame_out, size_t* culprit_out);
+
+/** BIP-445 PartialSigAgg(psigs, session_ctx) -> 64-byte BIP340 signature.
+ *  Variable-time. psigs holds n_psigs entries of 32 bytes (must equal u). A
+ *  psig >= n is an InvalidContributionError blamed on its position.
+ *  pubshares33 may be NULL.
+ *  @return UFSECP_OK; UFSECP_ERR_NULL_ARG; UFSECP_ERR_BAD_PUBKEY;
+ *          UFSECP_ERR_BAD_INPUT. */
+UFSECP_API ufsecp_error_t ufsecp_bip445_partial_sig_agg(
+    ufsecp_ctx* ctx,
+    const uint8_t* psigs, size_t n_psigs,
+    uint32_t n, uint32_t t,
+    const uint32_t* ids, size_t u,
+    const uint8_t* pubshares33,
+    const uint8_t thresh_pk33[33],
+    const uint8_t aggnonce[UFSECP_BIP445_AGGNONCE_LEN],
+    const uint8_t* tweaks32, size_t n_tweaks,
+    const uint8_t* is_xonly, size_t n_is_xonly,
+    const uint8_t* msg, size_t msg_len,
+    uint8_t sig64_out[64],
+    uint32_t* blame_out, size_t* culprit_out);
+
 /* ===========================================================================
  * Adaptor signatures (Atomic swaps / DLCs)
  * =========================================================================== */

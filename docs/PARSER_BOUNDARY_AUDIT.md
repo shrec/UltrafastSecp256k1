@@ -86,6 +86,7 @@ Rejects: bad prefix (not 0x02/0x03), x >= p, not on curve, infinity. Error: `ERR
 | `ufsecp_eth_address` / `_checksummed` | `pubkey33[33]` |
 | `ufsecp_silent_payment_create_output` | `scan_pubkey33`, `spend_pubkey33` |
 | `ufsecp_silent_payment_scan` | `input_pubkeys33[i*33]` (each) |
+| `ufsecp_bip445_*` (BIP-445, DRAFT spec) | `thresh_pk33`, each `pubshares33[i*33]` (`ERR_BAD_PUBKEY` with the spec message); each pubnonce half (`pubnonces[i*66]`, `aggothernonce66`) is decoded the same way but an undecodable one is an InvalidContributionError (`ERR_BAD_INPUT` + culprit); each `aggnonce` half additionally accepts 33 zero bytes as the point at infinity (spec `cbytes_ext`). `secshare32` is parsed with `scalar_parse_strict_nonzero` inside the engine (`ERR_BAD_KEY`, spec message), tweaks / psigs strictly (`< n`) |
 
 Uncompressed (65B): Only via `ufsecp_pubkey_parse(65)` -- prefix 0x04, x < p, y < p, y^2 == x^3+7, not infinity.
 

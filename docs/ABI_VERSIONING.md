@@ -159,7 +159,7 @@ libfastsecp256k1.3.14.0.dylib       -> current version
 ### Stable ABI Surface
 
 All functions declared with `UFSECP_API` in `include/ufsecp/ufsecp.h` are part of
-the stable ABI. There are **173** such functions (the authoritative list is every
+the stable ABI. There are **181** such functions (the authoritative list is every
 `UFSECP_API`-marked declaration in the header; counts and example names below are
 verified against it by `ci/check_abi_count.py`). Functions carry the `ufsecp_`
 prefix in the header (e.g. `ufsecp_ctx_create`); the short names are used here.
@@ -187,6 +187,7 @@ prefix in the header (e.g. `ufsecp_ctx_create`); the short names are used here.
 | Pedersen / ZK / GCS / Silent Payments / PSBT / misc | 25 | `pedersen_commit`, `zk_dleq_prove`, `zk_range_prove`, `gcs_build`, `gcs_match`, `silent_payment_scan`, `psbt_sign_taproot`, `shamir_trick`, `multi_scalar_mul` |
 | BIP-374 DLEQ proofs | 2 | `bip374_dleq_prove`, `bip374_dleq_verify` |
 | Schnorr half-aggregation (DRAFT spec) | 3 | `schnorr_halfagg_aggregate`, `schnorr_halfagg_inc_aggregate`, `schnorr_halfagg_verify` |
+| BIP-445 FROST signing for BIP340 (DRAFT spec) | 8 | `bip445_validate_threshold_info`, `bip445_thresh_pubkey_and_tweak`, `bip445_nonce_gen`, `bip445_nonce_agg`, `bip445_sign`, `bip445_deterministic_sign`, `bip445_partial_sig_verify`, `bip445_partial_sig_agg` |
 
 ### Unstable / Internal
 

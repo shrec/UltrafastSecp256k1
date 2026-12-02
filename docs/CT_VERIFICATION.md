@@ -644,6 +644,9 @@ operation recorded by the graph.
 | `ufsecp_bip32_master` | `HMAC-SHA512(seed)` |
 | `ufsecp_bip32_privkey` | `ExtendedKey::privkey()` |
 | `ufsecp_bip374_dleq_prove` | `bip374::GenerateProof(a)` |
+| `ufsecp_bip445_deterministic_sign` | `bip445::DeterministicSign(secshare, aux_rand)` |
+| `ufsecp_bip445_nonce_gen` | `bip445::NonceGen(rand, secshare)` |
+| `ufsecp_bip445_sign` | `bip445::Sign(secnonce, secshare)` |
 | `ufsecp_bip39_generate` | `bip39_generate(strength)` |
 | `ufsecp_bip39_to_seed` | `PBKDF2-SHA512(mnemonic, passphrase)` |
 | `ufsecp_btc_message_sign` | `btc_message_sign(msg, sk)` |
@@ -794,7 +797,7 @@ The OpenCL CT layer mirrors the CUDA CT implementation with OpenCL-native barrie
 - `value_barrier()` via inline OpenCL `asm volatile` or volatile loads
 - Branchless masks and conditional moves on all secret-dependent paths
 - CT scalar multiplication with fixed iteration count (GLV + signed-digit)
-- Audited via `opencl_audit_runner` ( 495 modules including CT sections)
+- Audited via `opencl_audit_runner` ( 496 modules including CT sections)
 
 ### Metal CT Layer
 
@@ -807,7 +810,7 @@ src/metal/shaders/
 The Metal CT layer uses Metal Shading Language (MSL) with:
 - `value_barrier()` via threadgroup memory fence pattern
 - Identical algorithms to CUDA/OpenCL CT layers
-- Audited via `metal_audit_runner` ( 495 modules including CT sections)
+- Audited via `metal_audit_runner` ( 496 modules including CT sections)
 
 ---
 
@@ -1068,8 +1071,8 @@ fixed iteration counts. All three GPU backends implement identical CT algorithms
 
 The GPU CT layers are tested via:
 - **CUDA**: `test_ct_smoke` (9 functional tests) + GPU audit runner (Section S6: CT Analysis)
-- **OpenCL**: `opencl_audit_runner` ( 495 modules including CT signing + CT ZK sections)
-- **Metal**: `metal_audit_runner` ( 495 modules including CT signing + CT ZK sections)
+- **OpenCL**: `opencl_audit_runner` ( 496 modules including CT signing + CT ZK sections)
+- **Metal**: `metal_audit_runner` ( 496 modules including CT signing + CT ZK sections)
 
 ### 5. Experimental Protocols
 

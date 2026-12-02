@@ -59,6 +59,7 @@
 #include "secp256k1/zk.hpp"
 #include "secp256k1/bip374.hpp"
 #include "secp256k1/halfagg.hpp"
+#include "secp256k1/bip445.hpp"
 #include "secp256k1/sha512.hpp"
 #include "secp256k1/multiscalar.hpp"
 #include "secp256k1/coins/coin_params.hpp"
@@ -420,6 +421,7 @@ static secp256k1::Network to_network(int n) {
 #include "impl/ufsecp_zk.cpp"
 #include "impl/ufsecp_bip374.cpp"   // BIP-374 DLEQ (spec-exact); bip374.cpp is in the SECP256K1_BUILD_ZK source set
 #include "impl/ufsecp_halfagg.cpp"  // Schnorr half-aggregation (DRAFT spec); halfagg.cpp is in the SECP256K1_BUILD_PIPPENGER source set
+#include "impl/ufsecp_bip445.cpp"   // BIP-445 FROST signing (DRAFT spec); bip445.cpp is in the SECP256K1_BUILD_FROST source set
 #include "impl/ufsecp_coins.cpp"
 #include "impl/ufsecp_bip322.cpp"
 #include "impl/ufsecp_bch_schnorr.cpp"

@@ -2,7 +2,7 @@
 
 **Generated:** 2026-04-06
 **Scope:** All `UFSECP_API` exported functions + internal library capabilities
-**Total API functions:** 215
+**Total API functions:** 223
 
 ## Legend
 
@@ -321,6 +321,21 @@
 - Adversarial: `audit/test_adversarial_protocol.cpp` (below-threshold, malformed commitment)
 - KAT: `audit/test_frost_kat.cpp`
 - CT sidechannel: `audit/test_ct_sidechannel.cpp` (FROST timing)
+
+### 17a. BIP-445 FROST Signing for BIP340, DRAFT spec (8 functions)
+
+| Function | Unit Test | Fuzz | Adversarial | Differential | CT Path | GPU | Ext. Vectors | Zeroization |
+|----------|-----------|------|-------------|--------------|---------|-----|-------------|-------------|
+| `ufsecp_bip445_validate_threshold_info` | Y | - | Y | - | N/A (public) | - | Y (BIP-445 threshold_info) | N/A |
+| `ufsecp_bip445_thresh_pubkey_and_tweak` | Y | - | Y | - | N/A (public) | - | Y (BIP-445 tweak) | N/A |
+| `ufsecp_bip445_nonce_gen` | Y | - | Y | - | Y (CT) | - | Y (BIP-445 nonce_gen) | Y |
+| `ufsecp_bip445_nonce_agg` | Y | - | Y (culprit) | - | N/A (public) | - | Y (BIP-445 nonce_agg) | N/A |
+| `ufsecp_bip445_sign` | Y | - | Y (reuse, culprit) | - | Y (CT) | - | Y (BIP-445 sign_verify, tweak) | Y (secnonce consumed) |
+| `ufsecp_bip445_deterministic_sign` | Y | - | Y (culprit) | - | Y (CT) | - | Y (BIP-445 det_sign) | Y |
+| `ufsecp_bip445_partial_sig_verify` | Y | - | Y (tampered psig) | - | N/A (public) | - | Y (BIP-445 sign_verify) | N/A |
+| `ufsecp_bip445_partial_sig_agg` | Y | - | Y (culprit) | - | N/A (public) | - | Y (BIP-445 sig_agg) | N/A |
+
+**Test files:** `audit/test_bip445_vectors.cpp` (module `bip445_vectors`: every case of the 7 reference vector files @ba299bad through C++ and C ABI, negative fixtures, trusted-dealer end-to-end; CPU only, no GPU path)
 
 ---
 

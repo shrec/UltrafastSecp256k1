@@ -66,6 +66,9 @@ All use the `secp256k1::ct::` namespace internally.
 | `ufsecp_pedersen_blind_sum` | `blind factor sum` | Blinding factors |
 | `ufsecp_zk_dleq_prove` | `dleq_prove(sk)` | ZK prove with secret |
 | `ufsecp_bip374_dleq_prove` | `bip374::GenerateProof(a)` | BIP-374 DLEQ prove; a and nonce k secret |
+| `ufsecp_bip445_nonce_gen` | `bip445::NonceGen(rand, secshare)` | BIP-445 nonce gen (DRAFT spec); rand / secshare / k1, k2 secret |
+| `ufsecp_bip445_sign` | `bip445::Sign(secnonce, secshare)` | BIP-445 partial sign; secnonce consumed, secshare secret |
+| `ufsecp_bip445_deterministic_sign` | `bip445::DeterministicSign(secshare, aux_rand)` | BIP-445 stateless last-signer sign; secshare / derived nonce secret |
 | `ufsecp_zk_knowledge_prove` | `prove_knowledge(sk)` | ZK prove with secret |
 | `ufsecp_zk_range_proof_create` | `create_range_proof` | Range proof (blinding) |
 
@@ -122,6 +125,11 @@ No secret data flows through them.
 | `ufsecp_schnorr_halfagg_aggregate` | `halfagg::Aggregate(pms)` | Public half-aggregation (DRAFT spec) |
 | `ufsecp_schnorr_halfagg_inc_aggregate` | `halfagg::IncAggregate(aggsig, pm, pms)` | Public half-aggregation (DRAFT spec) |
 | `ufsecp_schnorr_halfagg_verify` | `halfagg::VerifyAggregate(aggsig, pm)` | Public verify, one MSM (DRAFT spec) |
+| `ufsecp_bip445_validate_threshold_info` | `bip445::ValidateThresholdInfo(t, thresh_pk, pubshares)` | Public key material check (BIP-445, DRAFT spec) |
+| `ufsecp_bip445_thresh_pubkey_and_tweak` | `bip445::ThreshPubkeyAndTweak(thresh_pk, tweaks)` | Public plain / x-only tweaking (BIP-445) |
+| `ufsecp_bip445_nonce_agg` | `bip445::NonceAgg(pubnonces)` | Public nonce aggregation (BIP-445) |
+| `ufsecp_bip445_partial_sig_verify` | `bip445::PartialSigVerify(psig)` | Public verify (BIP-445) |
+| `ufsecp_bip445_partial_sig_agg` | `bip445::PartialSigAgg(psigs)` | Public aggregation (BIP-445) |
 | `ufsecp_zk_knowledge_verify` | `verify_knowledge(proof, P)` | Public verify |
 | `ufsecp_zk_range_proof_verify` | `verify_range_proof` | Public verify |
 | `ufsecp_taproot_output_key` | `taproot_output_key(xpub, merkle)` | Public key |

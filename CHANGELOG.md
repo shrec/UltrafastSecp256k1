@@ -8,6 +8,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **BIP-445 FROST signing for BIP340 (DRAFT spec).** Implements BIP 445 "FROST
+  Signing Protocol for BIP340 Signatures", which ChillDKG requires. The
+  specification is a **DRAFT**; this follows Version 0.12.1, with the reference
+  implementation and vectors at commit
+  `ba299badfbe647e670686de75578dd501a627028`, and may change with the spec.
+  - C++: `secp256k1::bip445` in `secp256k1/bip445.hpp`:
+    - `ValidateThresholdInfo`;
+    - `TweakCtxInit` / `ApplyTweak` (plain and x-only) /
+      `ThreshPubkeyAndTweak` / `GetXonlyPk` / `GetPlainPk`;
+    - `NonceGen`, `NonceAgg`;
+    - `ValidateSessionParams` / `GetSessionValues`;
+    - `Sign`, `DeterministicSign`, `PartialSigVerify`, `PartialSigAgg`.
+
+    Inputs are byte encodings only (no `Point` objects). Errors carry the
+    spec's exact message or the InvalidContributionError culprit.
+  - C ABI (8 functions): `ufsecp_bip445_validate_threshold_info`,
+    `_thresh_pubkey_and_tweak`, `_nonce_gen`, `_nonce_agg`, `_sign`,
+    `_deterministic_sign`, `_partial_sig_verify`, `_partial_sig_agg`.
+    - Constants: `UFSECP_BIP445_*`.
+    - The context error message is the spec message; culprits are reported
+      through `blame_out` / `culprit_out`.
+    - Outputs are zeroed on every failure.
+  - Separate from the existing `frost_*` / `ufsecp_frost_*` API, which is
+    unchanged. Measured against the vectors, that API conforms only in its
+    Lagrange coefficient, which is reused (see `docs/AUDIT_CHANGELOG.md`).
+  - Constant-time in secshare, secnonce and the nonce-derivation inputs. Sign
+    consumes (zeroes) the secnonce on every path, so a reuse fails.
+    Verification and aggregation are variable-time (public inputs).
+  - Guarded by `bip445_vectors`. It runs every case of the 7 reference vector
+    files through both APIs, plus negative fixtures and trusted-dealer ->
+    sign -> `schnorr_verify` end-to-end. Built with `SECP256K1_BUILD_FROST`.
 - **Half-aggregation of BIP-340 Schnorr signatures (DRAFT spec).** Implements
   "Half-Aggregation of BIP 340 Signatures" from
   BlockstreamResearch/cross-input-aggregation. The specification is a

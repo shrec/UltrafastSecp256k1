@@ -68,6 +68,13 @@ CANONICAL_TAGS = {
     # cross-input-aggregation half-aggregation.mediawiki + hacspec-halfagg
     # halfagg.rs HALFAGG_RANDOMIZER @e44d77807fd9c2ed0f5c3cfb327a692a48056380).
     "HalfAgg/randomizer": "HalfAgg (draft)",
+    # BIP-445 FROST signing for BIP340, DRAFT v0.12.1 (reference
+    # frost_ref/signing.py FROST_TAG_* @ba299badfbe647e670686de75578dd501a627028).
+    # The challenge tag is BIP0340/challenge (inherited, registered above).
+    "BIP0445/aux": "BIP-445 (draft)",
+    "BIP0445/nonce": "BIP-445 (draft)",
+    "BIP0445/noncecoef": "BIP-445 (draft)",
+    "BIP0445/deterministic/nonce": "BIP-445 (draft)",
     # BIP-324 v2 transport (bitcoin/bips bip-0324 + libsecp256k1 ellswift)
     "bip324_ellswift_xonly_ecdh": "BIP-324",
     # Engine ZK (Bulletproofs / DLEQ — engine-internal Fiat-Shamir domain tags;

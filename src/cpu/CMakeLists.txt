@@ -80,7 +80,10 @@ endif()
 option(SECP256K1_BUILD_FROST
     "FROST threshold signatures (t-of-n)" ON)
 if(SECP256K1_BUILD_FROST)
-    list(APPEND SECP256K1_SOURCES src/frost.cpp)
+    list(APPEND SECP256K1_SOURCES
+        src/frost.cpp
+        src/bip445.cpp   # BIP-445 FROST signing for BIP340 (DRAFT spec, BIP0445/* tags)
+    )
     add_compile_definitions(SECP256K1_HAS_FROST=1)
     message(STATUS "Secp256k1: FROST module: ON")
 else()

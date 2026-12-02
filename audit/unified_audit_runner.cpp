@@ -152,6 +152,7 @@ int test_frost_kat_run();
 int test_musig2_bip327_vectors_run();
 int test_bip374_dleq_vectors_run();   // BIP-374 DLEQ official vectors (ZK module)
 int test_schnorr_halfagg_vectors_run();   // Schnorr half-aggregation DRAFT-spec vectors (Pippenger module)
+int test_bip445_vectors_run();   // BIP-445 FROST signing DRAFT-spec vectors (FROST module)
 
 // ============================================================================
 // Forward declarations -- Cross-ABI / FFI round-trip tests
@@ -961,6 +962,12 @@ static const AuditModule ALL_MODULES[] = {
     // @e44d7780) via C++ and C ABI + negative fixtures + property checks.
     { "schnorr_halfagg_vectors", "Schnorr half-aggregation DRAFT-spec vectors (C++ + C ABI) and negative fixtures", "standard_vectors", test_schnorr_halfagg_vectors_run, false },
 #endif // SECP256K1_HAS_PIPPENGER
+#if SECP256K1_HAS_FROST
+    // advisory=false: CPU-only. Every case of the 7 BIP-445 vector files
+    // (DRAFT v0.12.1, reference @ba299bad) via C++ and C ABI incl. error
+    // culprits + negative fixtures + trusted-dealer end-to-end.
+    { "bip445_vectors", "BIP-445 FROST signing DRAFT-spec vectors (C++ + C ABI), negative fixtures and end-to-end", "standard_vectors", test_bip445_vectors_run, false },
+#endif // SECP256K1_HAS_FROST
 
     // ===================================================================
     // Section 5: Fuzzing & Adversarial Attack Resilience

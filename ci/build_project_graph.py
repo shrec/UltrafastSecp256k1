@@ -1855,6 +1855,13 @@ def populate_edges(cur: sqlite3.Cursor):
             'src/cpu/src/halfagg.cpp',
             'src/cpu/src/impl/ufsecp_halfagg.cpp',
         ],
+        # BIP-445 FROST signing (DRAFT v0.12.1 @ba299bad): every case of the 7
+        # reference vector files through the C++ engine and the C ABI wrapper,
+        # negative fixtures and trusted-dealer end-to-end
+        'bip445_vectors': [
+            'src/cpu/src/bip445.cpp',
+            'src/cpu/src/impl/ufsecp_bip445.cpp',
+        ],
     }
     for test, files in test_coverage.items():
         for f in files:
@@ -2287,6 +2294,16 @@ def populate_abi_routing(cur: sqlite3.Cursor):
         ('ufsecp_schnorr_halfagg_aggregate', 'halfagg::Aggregate(pms)', 'fast', 0),
         ('ufsecp_schnorr_halfagg_inc_aggregate', 'halfagg::IncAggregate(aggsig, pm, pms)', 'fast', 0),
         ('ufsecp_schnorr_halfagg_verify', 'halfagg::VerifyAggregate(aggsig, pm)', 'fast', 0),
+        # BIP-445 FROST signing (DRAFT spec): nonce generation / signing are CT
+        # in secshare, secnonce and the nonce-derivation inputs; the rest is public
+        ('ufsecp_bip445_validate_threshold_info', 'bip445::ValidateThresholdInfo(t, thresh_pk, pubshares)', 'fast', 0),
+        ('ufsecp_bip445_thresh_pubkey_and_tweak', 'bip445::ThreshPubkeyAndTweak(thresh_pk, tweaks)', 'fast', 0),
+        ('ufsecp_bip445_nonce_gen', 'bip445::NonceGen(rand, secshare)', 'ct', 0),
+        ('ufsecp_bip445_nonce_agg', 'bip445::NonceAgg(pubnonces)', 'fast', 0),
+        ('ufsecp_bip445_sign', 'bip445::Sign(secnonce, secshare)', 'ct', 0),
+        ('ufsecp_bip445_deterministic_sign', 'bip445::DeterministicSign(secshare, aux_rand)', 'ct', 0),
+        ('ufsecp_bip445_partial_sig_verify', 'bip445::PartialSigVerify(psig)', 'fast', 0),
+        ('ufsecp_bip445_partial_sig_agg', 'bip445::PartialSigAgg(psigs)', 'fast', 0),
         # Wallet / Coins
         ('ufsecp_coin_address', 'coin_address(coin, pubkey)', 'fast', 0),
         ('ufsecp_coin_address_validate', 'coin_address_validate(coin, addr)', 'fast', 0),

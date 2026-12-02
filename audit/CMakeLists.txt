@@ -1660,6 +1660,29 @@ set_tests_properties(schnorr_halfagg_vectors PROPERTIES
     TIMEOUT 120 LABELS "audit;standard_vectors;schnorr;halfagg")
 endif() # SECP256K1_BUILD_PIPPENGER
 
+if(SECP256K1_BUILD_FROST)
+# -- BIP-445 FROST signing for BIP340 (DRAFT v0.12.1, reference vectors
+#    @ba299bad): every case of the 7 vector files (threshold_info, nonce_gen,
+#    nonce_agg, sign_verify, tweak, det_sign, sig_agg) through the C++ API and
+#    the C ABI, incl. error vectors with the spec's culprit identity, plus
+#    negative fixtures (secnonce reuse, unknown / duplicate id, pubshare
+#    mismatch, invalid aggnonce, tampered psig, NULL args, C++ vs ABI parity)
+#    and trusted-dealer -> sign -> schnorr_verify end-to-end.
+#    advisory=false, CPU-only. ----------------------------------------------
+add_executable(test_bip445_vectors_standalone
+    test_bip445_vectors.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/cpu/src/ufsecp_impl.cpp)
+audit_target_defaults(test_bip445_vectors_standalone)
+target_include_directories(test_bip445_vectors_standalone PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../include
+    ${CMAKE_BINARY_DIR}/include
+)
+target_compile_definitions(test_bip445_vectors_standalone PRIVATE STANDALONE_TEST UFSECP_BUILDING)
+add_test(NAME bip445_vectors COMMAND test_bip445_vectors_standalone)
+set_tests_properties(bip445_vectors PROPERTIES
+    TIMEOUT 300 LABELS "audit;standard_vectors;frost;bip445")
+endif() # SECP256K1_BUILD_FROST
+
 # -- PoC: Foreign-field arithmetic — PLONK/SNARK secp256k1 constraints (eprint 2025/695) --
 add_executable(test_exploit_foreign_field_plonk_standalone
     test_exploit_foreign_field_plonk.cpp)
@@ -4273,6 +4296,8 @@ add_executable(unified_audit_runner
     $<$<BOOL:${SECP256K1_BUILD_ZK}>:test_bip374_dleq_vectors.cpp>
     # Schnorr half-aggregation DRAFT-spec vectors + negative fixtures (Pippenger module; row guarded by SECP256K1_HAS_PIPPENGER)
     $<$<BOOL:${SECP256K1_BUILD_PIPPENGER}>:test_schnorr_halfagg_vectors.cpp>
+    # BIP-445 FROST signing DRAFT-spec vectors + negative fixtures (FROST module; row guarded by SECP256K1_HAS_FROST)
+    $<$<BOOL:${SECP256K1_BUILD_FROST}>:test_bip445_vectors.cpp>
     test_ffi_round_trip.cpp
     test_adversarial_protocol.cpp
     $<$<BOOL:${SECP256K1_BUILD_ECIES}>:test_ecies_regression.cpp>
