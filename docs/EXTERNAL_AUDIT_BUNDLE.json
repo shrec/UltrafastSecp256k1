@@ -27,20 +27,20 @@
     {
       "exists": true,
       "path": "docs/FEATURE_ASSURANCE_LEDGER.md",
-      "sha256": "ad841d8319dfd6643abbde85aa85b8a130aaa9dfee4b029ef03ff4f792566900",
-      "size": 52685
+      "sha256": "fccaa9e416e7fe7f871511c5945f3ca530a16413a2e9c7e00d808da9be8ea3cf",
+      "size": 52965
     },
     {
       "exists": true,
       "path": "docs/TEST_MATRIX.md",
-      "sha256": "3c698b7714c14c20b5b0b2a5652f12ad602c85fec6ae14d1efc0eb80e7a092b9",
+      "sha256": "dfb80a2b415ab5c4a9901693bdd38d7119e9eea4dcc2a3d73cc816b68cab5562",
       "size": 93575
     },
     {
       "exists": true,
       "path": "docs/CT_VERIFICATION.md",
-      "sha256": "ca8fe4bb05a2af4345dcf2a038ca5d8f4cc828f8859995e887531e64be414f4e",
-      "size": 67569
+      "sha256": "69f8adff6f2832ea33e0b8232752f424eea3eb132048929b439d0b08a1074821",
+      "size": 67629
     },
     {
       "exists": true,
@@ -84,7 +84,7 @@
           {
             "findings": [
               {
-                "message": "ABI negative-test manifest counts: exports=210, blocking=0, null=210, zero=203, invalid=208, smoke=210",
+                "message": "ABI negative-test manifest counts: exports=212, blocking=0, null=212, zero=205, invalid=210, smoke=212",
                 "severity": "INFO"
               },
               {
@@ -156,7 +156,7 @@
           {
             "findings": [
               {
-                "message": "Audit test-quality findings: files=490, critical=0, high=0, medium=0, low=0",
+                "message": "Audit test-quality findings: files=491, critical=0, high=0, medium=0, low=0",
                 "severity": "INFO"
               },
               {
@@ -170,7 +170,7 @@
           {
             "findings": [
               {
-                "message": "All 807 security patterns preserved",
+                "message": "All 818 security patterns preserved",
                 "severity": "PASS"
               }
             ],
@@ -180,7 +180,7 @@
           {
             "findings": [
               {
-                "message": "All 44 CT-routed functions documented",
+                "message": "All 45 CT-routed functions documented",
                 "severity": "PASS"
               }
             ],
@@ -200,28 +200,8 @@
           {
             "findings": [
               {
-                "message": "9 files modified/deleted since graph build (2026-12-02T08:54:52)",
-                "severity": "WARN"
-              },
-              {
-                "message": "MODIFIED: README.md",
-                "severity": "INFO"
-              },
-              {
-                "message": "MODIFIED: docs/AUDIT_CHANGELOG.md",
-                "severity": "INFO"
-              },
-              {
-                "message": "MODIFIED: docs/AUDIT_COVERAGE.md",
-                "severity": "INFO"
-              },
-              {
-                "message": "MODIFIED: docs/BACKEND_PARITY.md",
-                "severity": "INFO"
-              },
-              {
-                "message": "MODIFIED: docs/CROSS_PLATFORM_TEST_MATRIX.md",
-                "severity": "INFO"
+                "message": "Graph is fresh (built: 2026-12-02T11:53:26)",
+                "severity": "PASS"
               }
             ],
             "name": "P6: Graph Freshness",
@@ -272,7 +252,7 @@
           {
             "findings": [
               {
-                "message": "78 CTest targets not in TEST_MATRIX.md: ${_name}_shim, bip324_kat_cuda, bip327_keyagg_vectors, bip327_sign_verify_vectors, bip327_tweak_sign",
+                "message": "79 CTest targets not in TEST_MATRIX.md: ${_name}_shim, bip324_kat_cuda, bip327_keyagg_vectors, bip327_sign_verify_vectors, bip327_tweak_sign",
                 "severity": "WARN"
               }
             ],
@@ -282,7 +262,7 @@
           {
             "findings": [
               {
-                "message": "ABI routing consistent (44 CT functions)",
+                "message": "ABI routing consistent (45 CT functions)",
                 "severity": "PASS"
               },
               {
@@ -374,6 +354,10 @@
                 "severity": "INFO"
               },
               {
+                "message": "ufsecp_bip374_dleq_prove routed CT but calls bip374::GenerateProof(a)",
+                "severity": "INFO"
+              },
+              {
                 "message": "ufsecp_coin_hd_derive routed CT but calls coin_hd_derive(coin, xprv, path)",
                 "severity": "INFO"
               },
@@ -414,11 +398,11 @@
           {
             "findings": [
               {
-                "message": "Mutation report age: 232.1 days (threshold: 14)",
+                "message": "Mutation report age: 232.2 days (threshold: 14)",
                 "severity": "INFO"
               },
               {
-                "message": "Mutation report is stale (232.1 > 14 days) \u2014 rerun recommended",
+                "message": "Mutation report is stale (232.2 > 14 days) \u2014 rerun recommended",
                 "severity": "WARN"
               }
             ],
@@ -644,8 +628,8 @@
                 "severity": "PASS"
               },
               {
-                "message": "Source graph DB is up-to-date relative to src/cpu/ sources",
-                "severity": "PASS"
+                "message": "3 src/cpu/*.cpp file(s) newer than source graph DB (rebuild recommended): ['src/cpu/src/bip374.cpp', 'src/cpu/src/ufsecp_impl.cpp', 'src/cpu/src/impl/ufsecp_bip374.cpp']",
+                "severity": "WARN"
               },
               {
                 "message": "Source graph tables: ai_handlers, ai_tasks, analysis_scores, audit_coverage, backend_map, call_edges, classes, config_files, config_keys, constants\u2026",
@@ -838,11 +822,11 @@
           "value": {
             "dirty": true,
             "ref": "dev",
-            "sha": "230b93cd3087bdb6f3761479f903233e6db6a6ef",
-            "short": "230b93cd30"
+            "sha": "31e65a27cd3c08069d44a8b52c14b72be3da7392",
+            "short": "31e65a27cd"
           }
         },
-        "generated_at": "2026-12-02T09:08:16.864964+00:00",
+        "generated_at": "2026-12-02T11:53:43.845671+00:00",
         "platform": "Linux",
         "provenance": {
           "build_flags": {
@@ -859,12 +843,12 @@
             },
             "flags_hash": "b08a96ecab2b5a95"
           },
-          "collected_at": "2026-12-02T09:08:16.864896+00:00",
+          "collected_at": "2026-12-02T11:53:43.845607+00:00",
           "git": {
             "dirty": true,
             "ref": "dev",
-            "sha": "230b93cd3087bdb6f3761479f903233e6db6a6ef",
-            "short": "230b93cd30"
+            "sha": "31e65a27cd3c08069d44a8b52c14b72be3da7392",
+            "short": "31e65a27cd"
           },
           "platform": {
             "machine": "x86_64",
@@ -885,7 +869,7 @@
           },
           "version": "4.7.0"
         },
-        "run_id": "audit_gate-230b93cd30-20261202T090816",
+        "run_id": "audit_gate-31e65a27cd-20261202T115343",
         "runner": "audit_gate",
         "schema_version": "1.0.0",
         "sections": [
@@ -910,7 +894,7 @@
               {
                 "check_id": "p0__abi_hostile-caller_manifest",
                 "severity": "info",
-                "title": "ABI negative-test manifest counts: exports=210, blocking=0, null=210, zero=203, invalid=208, smoke=210"
+                "title": "ABI negative-test manifest counts: exports=212, blocking=0, null=212, zero=205, invalid=210, smoke=212"
               },
               {
                 "check_id": "p0__abi_hostile-caller_manifest",
@@ -991,7 +975,7 @@
               {
                 "check_id": "p2__audit_test_quality",
                 "severity": "info",
-                "title": "Audit test-quality findings: files=490, critical=0, high=0, medium=0, low=0"
+                "title": "Audit test-quality findings: files=491, critical=0, high=0, medium=0, low=0"
               },
               {
                 "check_id": "p2__audit_test_quality",
@@ -1007,7 +991,7 @@
               {
                 "check_id": "p3__security_patterns",
                 "severity": "pass",
-                "title": "All 807 security patterns preserved"
+                "title": "All 818 security patterns preserved"
               }
             ],
             "name": "P3: Security Patterns",
@@ -1018,7 +1002,7 @@
               {
                 "check_id": "p4__ct_integrity",
                 "severity": "pass",
-                "title": "All 44 CT-routed functions documented"
+                "title": "All 45 CT-routed functions documented"
               }
             ],
             "name": "P4: CT Integrity",
@@ -1039,37 +1023,12 @@
             "findings": [
               {
                 "check_id": "p6__graph_freshness",
-                "severity": "advisory:medium",
-                "title": "9 files modified/deleted since graph build (2026-12-02T08:54:52)"
-              },
-              {
-                "check_id": "p6__graph_freshness",
-                "severity": "info",
-                "title": "MODIFIED: README.md"
-              },
-              {
-                "check_id": "p6__graph_freshness",
-                "severity": "info",
-                "title": "MODIFIED: docs/AUDIT_CHANGELOG.md"
-              },
-              {
-                "check_id": "p6__graph_freshness",
-                "severity": "info",
-                "title": "MODIFIED: docs/AUDIT_COVERAGE.md"
-              },
-              {
-                "check_id": "p6__graph_freshness",
-                "severity": "info",
-                "title": "MODIFIED: docs/BACKEND_PARITY.md"
-              },
-              {
-                "check_id": "p6__graph_freshness",
-                "severity": "info",
-                "title": "MODIFIED: docs/CROSS_PLATFORM_TEST_MATRIX.md"
+                "severity": "pass",
+                "title": "Graph is fresh (built: 2026-12-02T11:53:26)"
               }
             ],
             "name": "P6: Graph Freshness",
-            "verdict": "PASS with advisory"
+            "verdict": "PASS"
           },
           {
             "findings": [
@@ -1127,7 +1086,7 @@
               {
                 "check_id": "p8__test_documentation",
                 "severity": "advisory:medium",
-                "title": "78 CTest targets not in TEST_MATRIX.md: ${_name}_shim, bip324_kat_cuda, bip327_keyagg_vectors, bip327_sign_verify_vectors, bip327_tweak_sign"
+                "title": "79 CTest targets not in TEST_MATRIX.md: ${_name}_shim, bip324_kat_cuda, bip327_keyagg_vectors, bip327_sign_verify_vectors, bip327_tweak_sign"
               }
             ],
             "name": "P8: Test Documentation",
@@ -1138,7 +1097,7 @@
               {
                 "check_id": "p9__routing_consistency",
                 "severity": "pass",
-                "title": "ABI routing consistent (44 CT functions)"
+                "title": "ABI routing consistent (45 CT functions)"
               },
               {
                 "check_id": "p9__routing_consistency",
@@ -1253,6 +1212,11 @@
               {
                 "check_id": "p9__routing_consistency",
                 "severity": "info",
+                "title": "ufsecp_bip374_dleq_prove routed CT but calls bip374::GenerateProof(a)"
+              },
+              {
+                "check_id": "p9__routing_consistency",
+                "severity": "info",
                 "title": "ufsecp_coin_hd_derive routed CT but calls coin_hd_derive(coin, xprv, path)"
               },
               {
@@ -1300,12 +1264,12 @@
               {
                 "check_id": "p2__mutation_evidence_freshness",
                 "severity": "info",
-                "title": "Mutation report age: 232.1 days (threshold: 14)"
+                "title": "Mutation report age: 232.2 days (threshold: 14)"
               },
               {
                 "check_id": "p2__mutation_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "Mutation report is stale (232.1 > 14 days) \u2014 rerun recommended"
+                "title": "Mutation report is stale (232.2 > 14 days) \u2014 rerun recommended"
               }
             ],
             "name": "P2: Mutation Evidence Freshness",
@@ -1573,8 +1537,8 @@
               },
               {
                 "check_id": "g-12__source_graph_quality",
-                "severity": "pass",
-                "title": "Source graph DB is up-to-date relative to src/cpu/ sources"
+                "severity": "advisory:medium",
+                "title": "3 src/cpu/*.cpp file(s) newer than source graph DB (rebuild recommended): ['src/cpu/src/bip374.cpp', 'src/cpu/src/ufsecp_impl.cpp', 'src/cpu/src/impl/ufsecp_bip374.cpp']"
               },
               {
                 "check_id": "g-12__source_graph_quality",
@@ -1588,7 +1552,7 @@
               }
             ],
             "name": "G-12: Source Graph Quality",
-            "verdict": "PASS"
+            "verdict": "PASS with advisory"
           },
           {
             "findings": [
@@ -1795,12 +1759,12 @@
           }
         ],
         "summary": {
-          "advisory": 80,
+          "advisory": 76,
           "blocking": 0,
-          "info": 60,
+          "info": 56,
           "sections": 34,
           "skipped_sections": 0,
-          "total_findings": 140,
+          "total_findings": 136,
           "warnings": 20
         },
         "verdict": "PASS with advisory"
@@ -1808,8 +1772,8 @@
       "passing": true,
       "required": true,
       "returncode": 0,
-      "stderr_sha256": "ee4c88475ecb9bcb7a5514a8c2cf4e732c3fcd4c4600f06d3c94af4b0ed6584e",
-      "stdout_sha256": "578d54107ca829da17ea2d885e5923f3f543908a62910318e32044f3e1628923"
+      "stderr_sha256": "e9a0c16aa7605426e303354bef1f9806417335a389e3509ce3f0beee81c7b29e",
+      "stdout_sha256": "1f6129328082e4590e8ec2e3db7b13b2a29146a24842b2ee58e5f99777eb9883"
     },
     {
       "name": "audit_gap_report_strict",
@@ -2111,13 +2075,13 @@
         "gates_skipped": 0,
         "gates_total": 8,
         "overall_pass": true,
-        "timestamp": "2026-12-02T09:08:23.642508+00:00"
+        "timestamp": "2026-12-02T11:53:50.660395+00:00"
       },
       "passing": true,
       "required": true,
       "returncode": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "stdout_sha256": "53343b33fc3a33d5975f845d49185c74076673dfcb57d055277d6e9cb3d85454"
+      "stdout_sha256": "023309c63168be0b08999410bcc0424d7430f1c507c0b7fb9ac4c4e676e984b5"
     },
     {
       "name": "supply_chain_gate",
@@ -2163,19 +2127,19 @@
         "checks_total": 5,
         "failing_checks": [],
         "overall_pass": true,
-        "timestamp": "2026-12-02T09:08:23.763096+00:00"
+        "timestamp": "2026-12-02T11:53:50.771512+00:00"
       },
       "passing": true,
       "required": true,
       "returncode": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "stdout_sha256": "4f03a5285cd84bf22df324dfbf7046216147f707ab25e8d3a0001f90d8e8d174"
+      "stdout_sha256": "eb854c6d7d5f22a39a8cb9d5ce32a417136e3da38128858f3bdb012db67a15a0"
     }
   ],
-  "generated_at": "2026-12-02T09:08:23.778965+00:00",
+  "generated_at": "2026-12-02T11:53:50.784950+00:00",
   "git": {
     "branch": "dev",
-    "commit": "230b93cd3087bdb6f3761479f903233e6db6a6ef",
+    "commit": "31e65a27cd3c08069d44a8b52c14b72be3da7392",
     "dirty": true
   },
   "repo_root": "/home/shrek/Secp256k1/Secp256K1fast/libs/UltrafastSecp256k1",

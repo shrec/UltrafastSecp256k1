@@ -159,7 +159,7 @@ libfastsecp256k1.3.14.0.dylib       -> current version
 ### Stable ABI Surface
 
 All functions declared with `UFSECP_API` in `include/ufsecp/ufsecp.h` are part of
-the stable ABI. There are **168** such functions (the authoritative list is every
+the stable ABI. There are **170** such functions (the authoritative list is every
 `UFSECP_API`-marked declaration in the header; counts and example names below are
 verified against it by `ci/check_abi_count.py`). Functions carry the `ufsecp_`
 prefix in the header (e.g. `ufsecp_ctx_create`); the short names are used here.
@@ -185,6 +185,7 @@ prefix in the header (e.g. `ufsecp_ctx_create`); the short names are used here.
 | AEAD & ECIES | 4 | `aead_chacha20_poly1305_encrypt`, `aead_chacha20_poly1305_decrypt`, `ecies_encrypt`, `ecies_decrypt` |
 | ellswift (BIP324 encoding) | 2 | `ellswift_create`, `ellswift_xdh` |
 | Pedersen / ZK / GCS / Silent Payments / PSBT / misc | 25 | `pedersen_commit`, `zk_dleq_prove`, `zk_range_prove`, `gcs_build`, `gcs_match`, `silent_payment_scan`, `psbt_sign_taproot`, `shamir_trick`, `multi_scalar_mul` |
+| BIP-374 DLEQ proofs | 2 | `bip374_dleq_prove`, `bip374_dleq_verify` |
 
 ### Unstable / Internal
 

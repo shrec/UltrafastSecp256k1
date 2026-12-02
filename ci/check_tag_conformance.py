@@ -59,6 +59,11 @@ CANONICAL_TAGS = {
     "BIP0352/SharedSecret": "BIP-352",
     "BIP0352/Inputs": "BIP-352",
     "BIP0352/Label": "BIP-352",  # registered ahead of implementation (additive roadmap)
+    # BIP-374 DLEQ proofs (bitcoin/bips bip-0374 reference.py: DLEQ_TAG_AUX /
+    # DLEQ_TAG_NONCE / DLEQ_TAG_CHALLENGE). Distinct from the engine "ZK/dleq" tags.
+    "BIP0374/aux": "BIP-374",
+    "BIP0374/nonce": "BIP-374",
+    "BIP0374/challenge": "BIP-374",
     # BIP-324 v2 transport (bitcoin/bips bip-0324 + libsecp256k1 ellswift)
     "bip324_ellswift_xonly_ecdh": "BIP-324",
     # Engine ZK (Bulletproofs / DLEQ — engine-internal Fiat-Shamir domain tags;
