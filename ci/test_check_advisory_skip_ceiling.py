@@ -107,6 +107,33 @@ def main() -> int:
     finally:
         os.unlink(fixture_path)
 
+    # 6. The reviewed 61 -> 64 bump (2026-12-02) names three GPU-only modules as the
+    #    reason for the extra slots and states that their CPU halves are mandatory.
+    #    Pin both claims to the runner, so the justification cannot drift from what
+    #    ALL_MODULES[] actually registers (e.g. a GPU module flipped to mandatory and
+    #    a different module silently taking its advisory slot, or a CPU half
+    #    quietly made advisory).
+    import re as _re2
+    from pathlib import Path as _Path
+    runner_text = (_Path(ROOT) / "audit" / "unified_audit_runner.cpp").read_text()
+    runner_text = _re2.sub(r'/\*.*?\*/', '', runner_text, flags=_re2.DOTALL)
+    runner_text = _re2.sub(r'//[^\n]*', '', runner_text)
+
+    def advisory_flag(module_id):
+        m = _re2.search(r'\{\s*"' + _re2.escape(module_id) + r'"[^{}]*?,\s*(true|false)\s*\}',
+                        runner_text)
+        return None if m is None else m.group(1) == "true"
+
+    for mid in ("gpu_ecdsa_verify_rx_above_order",
+                "gpu_generator_mul_glv_boundary",
+                "gpu_metal_bch_schnorr_unsupported"):
+        check(advisory_flag(mid) is True,
+              f"ceiling-bump module {mid} is registered advisory=true")
+    for mid in ("regression_ecdsa_verify_rx_above_order",
+                "regression_gpu_ct_signer_zero_key"):
+        check(advisory_flag(mid) is False,
+              f"CPU half {mid} is registered advisory=false (mandatory)")
+
     print("\n" + ("ALL PASS" if not failures else f"FAILURES: {len(failures)}"))
     return 1 if failures else 0
 

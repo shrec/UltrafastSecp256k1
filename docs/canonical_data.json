@@ -1,9 +1,9 @@
 {
   "version": "4.7.0",
-  "last_updated": "2026-11-30",
+  "last_updated": "2026-12-02",
   "exploit_poc_count": 278,
-  "non_exploit_modules": 208,
-  "total_modules": 486,
+  "non_exploit_modules": 215,
+  "total_modules": 493,
   "ci_workflow_count": 60,
   "ct_pipeline_count": 5,
   "bitcoin_core_tests_pass": 749,
