@@ -1,6 +1,6 @@
 # Secret Lifecycle Review
 
-**Last updated**: 2026-12-02 | **Version**: 4.7.0
+**Last updated**: 2026-12-02 | **Version**: 4.8.0
 
 ### 2026-12-02 - ChillDKG (DRAFT spec): host key, session randomness, shares, pads and secret states
 

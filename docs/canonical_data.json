@@ -1,6 +1,6 @@
 {
-  "version": "4.7.0",
-  "last_updated": "2026-12-02",
+  "version": "4.8.0",
+  "last_updated": "2026-12-03",
   "exploit_poc_count": 278,
   "non_exploit_modules": 219,
   "total_modules": 497,

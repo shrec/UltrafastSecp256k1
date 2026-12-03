@@ -1,6 +1,6 @@
 # FFI Hostile-Caller Coverage
 
-**Last updated**: 2026-12-02 | **Version**: 4.7.0
+**Last updated**: 2026-12-02 | **Version**: 4.8.0
 
 ### 2026-12-02 - `ufsecp_chilldkg_*` (ChillDKG, DRAFT spec) hostile-caller contract (paired with `include/ufsecp/ufsecp.h`)
 
