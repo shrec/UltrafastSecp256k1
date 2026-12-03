@@ -59,6 +59,39 @@ CANONICAL_TAGS = {
     "BIP0352/SharedSecret": "BIP-352",
     "BIP0352/Inputs": "BIP-352",
     "BIP0352/Label": "BIP-352",  # registered ahead of implementation (additive roadmap)
+    # BIP-374 DLEQ proofs (bitcoin/bips bip-0374 reference.py: DLEQ_TAG_AUX /
+    # DLEQ_TAG_NONCE / DLEQ_TAG_CHALLENGE). Distinct from the engine "ZK/dleq" tags.
+    "BIP0374/aux": "BIP-374",
+    "BIP0374/nonce": "BIP-374",
+    "BIP0374/challenge": "BIP-374",
+    # BIP-340 half-aggregation, DRAFT spec (BlockstreamResearch/
+    # cross-input-aggregation half-aggregation.mediawiki + hacspec-halfagg
+    # halfagg.rs HALFAGG_RANDOMIZER @e44d77807fd9c2ed0f5c3cfb327a692a48056380).
+    "HalfAgg/randomizer": "HalfAgg (draft)",
+    # BIP-445 FROST signing for BIP340, DRAFT v0.12.1 (reference
+    # frost_ref/signing.py FROST_TAG_* @ba299badfbe647e670686de75578dd501a627028).
+    # The challenge tag is BIP0340/challenge (inherited, registered above).
+    "BIP0445/aux": "BIP-445 (draft)",
+    "BIP0445/nonce": "BIP-445 (draft)",
+    "BIP0445/noncecoef": "BIP-445 (draft)",
+    "BIP0445/deterministic/nonce": "BIP-445 (draft)",
+    # ChillDKG distributed key generation for FROST, DRAFT v0.3.0-dev (reference
+    # chilldkg_ref/ util.py BIP_TAG = "BIP DKG/" + tagged_hash_bip_dkg call sites
+    # in chilldkg.py / encpedpop.py / vss.py, BlockstreamResearch/bip-frost-dkg
+    # @6d02583c7c251125f88552915b70380816a6e6e6). The proof of possession is
+    # BIP340 with tag_prefix "BIP DKG/pop message" (secp256k1lab bip340:
+    # <prefix>/aux, /nonce, /challenge). CertEq and recovery acknowledgments use
+    # the BIP0340/* tags (registered above) over a 33-byte message prefix.
+    "BIP DKG/params_hash": "ChillDKG (draft)",
+    "BIP DKG/encpedpop seed": "ChillDKG (draft)",
+    "BIP DKG/simplpedpop aux": "ChillDKG (draft)",
+    "BIP DKG/encpedpop secnonce": "ChillDKG (draft)",
+    "BIP DKG/vss coeffs": "ChillDKG (draft)",
+    "BIP DKG/encpedpop ecdh": "ChillDKG (draft)",
+    "BIP DKG/encaps_multi self_pad": "ChillDKG (draft)",
+    "BIP DKG/pop message/aux": "ChillDKG (draft)",
+    "BIP DKG/pop message/nonce": "ChillDKG (draft)",
+    "BIP DKG/pop message/challenge": "ChillDKG (draft)",
     # BIP-324 v2 transport (bitcoin/bips bip-0324 + libsecp256k1 ellswift)
     "bip324_ellswift_xonly_ecdh": "BIP-324",
     # Engine ZK (Bulletproofs / DLEQ — engine-internal Fiat-Shamir domain tags;

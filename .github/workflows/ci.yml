@@ -687,9 +687,40 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
 
       - name: Install CUDA toolkit (nvcc, host-only)
+        # Only what the one `nvcc -c` below needs, from NVIDIA's ubuntu2404
+        # apt repo (cuda-keyring checked by sha256), every version pinned.
+        # Ubuntu's full nvidia-cuda-toolkit, installed here before, got this
+        # job cancelled in this step twice (runs 46881186030, 46909851691).
+        #   cuda-nvcc-12-9        nvcc and the tools it drives (cudafe++,
+        #                         ptxas, fatbinary)
+        #   cuda-cudart-dev-12-9  <cuda_runtime.h>, the CUDA header the
+        #                         fixture reaches via gpu_compat.h
+        # The other eight are the dependency closure apt installs with those
+        # two anyway (cuda-crt headers, cuda-nvvm's cicc, cudart, cccl,
+        # driver-dev, 3x config-common), listed only to pin their versions.
+        # -c does not link, so no CUDA runtime library is needed.
+        # build-essential (an nvcc dependency) stays Ubuntu's, unpinned.
+        env:
+          CUDA_KEYRING_SHA256: d2a6b11c096396d868758b86dab1823b25e14d70333f1dfa74da5ddaf6a06dba
         run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/cuda-keyring_1.1-1_all.deb" \
+            https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
+          echo "$CUDA_KEYRING_SHA256  $RUNNER_TEMP/cuda-keyring_1.1-1_all.deb" | sha256sum -c -
+          sudo dpkg -i "$RUNNER_TEMP/cuda-keyring_1.1-1_all.deb"
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends nvidia-cuda-toolkit
+          sudo apt-get install -y --no-install-recommends \
+            cuda-nvcc-12-9=12.9.86-1 \
+            cuda-cudart-dev-12-9=12.9.79-1 \
+            cuda-crt-12-9=12.9.86-1 \
+            cuda-nvvm-12-9=12.9.86-1 \
+            cuda-cudart-12-9=12.9.79-1 \
+            cuda-cccl-12-9=12.9.27-1 \
+            cuda-driver-dev-12-9=12.9.79-1 \
+            cuda-toolkit-12-9-config-common=12.9.79-1 \
+            cuda-toolkit-12-config-common=12.9.79-1 \
+            cuda-toolkit-config-common=12.9.79-1
+          echo "/usr/local/cuda-12.9/bin" >> "$GITHUB_PATH"
+          export PATH="/usr/local/cuda-12.9/bin:$PATH"
           nvcc --version
 
       - name: Compile PR #353 adversarial macro-collision fixture

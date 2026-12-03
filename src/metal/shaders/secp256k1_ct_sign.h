@@ -30,15 +30,35 @@ inline void ct_jacobian_to_affine_metal(thread const CTJacobianPoint &p,
 }
 
 // ---------------------------------------------------------------------------
+// Secret-temporary erase helpers
+// ---------------------------------------------------------------------------
+// Metal has no secure-memzero; every store goes through ct_value_barrier so
+// the zero is not a compile-time constant the store can be folded against.
+inline void ct_sign_erase_scalar(thread Scalar256 &s) {
+    for (int i = 0; i < 8; ++i) s.limbs[i] = ct_value_barrier(0u);
+}
+
+inline void ct_sign_erase_bytes(thread uchar *b, int n) {
+    for (int i = 0; i < n; ++i) b[i] = (uchar)ct_value_barrier(0u);
+}
+
+// ---------------------------------------------------------------------------
 // CT ECDSA sign
 // ---------------------------------------------------------------------------
+// Rejects d == 0, k == 0, r == 0 and s == 0. All four are CT masks folded into
+// one verdict; the only branch is that final verdict, after every secret
+// temporary is erased. On failure r_out and s_out are zero (CT select).
 inline bool ct_ecdsa_sign_metal(thread const uchar msg_hash[32],
                                 thread const Scalar256 &priv,
                                 thread Scalar256 &r_out,
                                 thread Scalar256 &s_out) {
+    // ECDSA requires 0 < d < n; the CPU, OpenCL and CUDA signers reject d == 0.
+    uint d_zero = ct_scalar_is_zero_mask(priv);
+
     // RFC 6979 nonce
     Scalar256 k;
     rfc6979_nonce(priv, msg_hash, k);
+    uint k_zero = ct_scalar_is_zero_mask(k);
 
     // CT: R = k*G
     CTJacobianPoint R_jac = ct_generator_mul_metal(k);
@@ -68,10 +88,25 @@ inline bool ct_ecdsa_sign_metal(thread const uchar msg_hash[32],
 
     uint s_zero = ct_scalar_is_zero_mask(s);
 
+    // Fail-closed output: zero r and s when any mask is set (no branch).
+    uint fail = d_zero | k_zero | r_zero | s_zero;
+    Scalar256 zero_s;
+    for (int i = 0; i < 8; ++i) zero_s.limbs[i] = 0u;
+    ct_scalar_cmov(r_scalar, zero_s, fail);
+    ct_scalar_cmov(s, zero_s, fail);
+
     r_out = r_scalar;
     s_out = s;
 
-    return (r_zero == 0) && (s_zero == 0);
+    // Erase secret temporaries on every path (success and failure alike).
+    ct_sign_erase_scalar(k);
+    ct_sign_erase_scalar(k_inv);
+    ct_sign_erase_scalar(r_priv);
+    ct_sign_erase_scalar(sum);
+    ct_sign_erase_scalar(s);
+
+    if ((d_zero | k_zero | r_zero | s_zero) != 0u) return false;
+    return true;
 }
 
 // CT ECDSA sign — wrapper (no fault-countermeasure verify implemented for Metal)
@@ -123,10 +158,16 @@ inline CTSchnorrKeypairMetal ct_schnorr_keypair_create_metal(thread const Scalar
 // ---------------------------------------------------------------------------
 // CT Schnorr sign (BIP-340)
 // ---------------------------------------------------------------------------
+// Rejects d == 0 (BIP-340 requires 0 < d < n), k' == 0, s == 0 and R.x == 0.
+// All four are CT masks folded into one verdict; the only branch is that final
+// verdict, after every secret temporary is erased. On failure sig_out is all
+// zero (CT mask on every output byte).
 inline bool ct_schnorr_sign_metal(thread const Scalar256 &priv,
                                   thread const uchar msg[32],
                                   thread const uchar aux_rand[32],
                                   thread uchar sig_out[64]) {
+    uint d_zero = ct_scalar_is_zero_mask(priv);
+
     CTSchnorrKeypairMetal kp = ct_schnorr_keypair_create_metal(priv);
 
     // t = d XOR tagged_hash("BIP0340/aux", aux_rand)
@@ -158,6 +199,8 @@ inline bool ct_schnorr_sign_metal(thread const Scalar256 &priv,
     tagged_hash_fast(BIP340_TAG_NONCE, nonce_input, 96, rand_hash);
 
     Scalar256 k_prime = scalar_from_bytes(rand_hash);
+    // k' == 0 gives R = O and a degenerate signature (CPU: k_prime.is_zero_ct()).
+    uint k_zero = ct_scalar_is_zero_mask(k_prime);
 
     // CT: R = k'*G
     CTJacobianPoint R = ct_generator_mul_metal(k_prime);
@@ -194,12 +237,34 @@ inline bool ct_schnorr_sign_metal(thread const Scalar256 &priv,
     Scalar256 ed = ct_scalar_mul(e, kp.priv_key);
     Scalar256 s = ct_scalar_add(k, ed);
 
-    // Output: sig = R.x || s
-    for (int i = 0; i < 32; ++i) sig_out[i] = rx_bytes[i];
+    // Degenerate-output masks: s == 0 and R.x all-zero bytes.
+    uint s_zero = ct_scalar_is_zero_mask(s);
+    uint r_or = 0u;
+    for (int i = 0; i < 32; ++i) r_or |= (uint)rx_bytes[i];
+    uint r_zero = ct_is_zero_mask(r_or);
+    uint fail = d_zero | k_zero | s_zero | r_zero;
+    uchar keep = (uchar)(~fail & 0xFFu);
+
+    // Output: sig = R.x || s, all-zero when any mask is set (no branch).
     uchar s_bytes[32];
     scalar_to_bytes(s, s_bytes);
-    for (int i = 0; i < 32; ++i) sig_out[32 + i] = s_bytes[i];
+    for (int i = 0; i < 32; ++i) sig_out[i] = rx_bytes[i] & keep;
+    for (int i = 0; i < 32; ++i) sig_out[32 + i] = s_bytes[i] & keep;
 
+    // Erase secret temporaries on every path (success and failure alike).
+    ct_sign_erase_scalar(kp.priv_key);
+    ct_sign_erase_scalar(k_prime);
+    ct_sign_erase_scalar(k);
+    ct_sign_erase_scalar(neg_k);
+    ct_sign_erase_scalar(ed);
+    ct_sign_erase_scalar(s);
+    ct_sign_erase_bytes(d_bytes, 32);
+    ct_sign_erase_bytes(t, 32);
+    ct_sign_erase_bytes(nonce_input, 96);
+    ct_sign_erase_bytes(rand_hash, 32);
+    ct_sign_erase_bytes(s_bytes, 32);
+
+    if ((d_zero | k_zero | s_zero | r_zero) != 0u) return false;
     return true;
 }
 
@@ -233,14 +298,18 @@ inline FieldElement ct_schnorr_pubkey_metal(thread const Scalar256 &priv) {
 // Full CT path: k*G via ct_generator_mul_metal, branchless recid computation,
 // CT low-S normalization with mask-based recid flip.
 // Mirrors cpu/src/ct_sign.cpp:ecdsa_sign_recoverable exactly.
+// Rejects d == 0, k == 0, r == 0 and s == 0 as CT masks folded into one final
+// verdict; on failure r_out, s_out and recid_out are zero.
 inline bool ct_ecdsa_sign_recoverable_metal(thread const uchar msg_hash[32],
                                             thread const Scalar256 &priv,
                                             thread Scalar256 &r_out,
                                             thread Scalar256 &s_out,
                                             thread int &recid_out) {
+    uint d_zero = ct_scalar_is_zero_mask(priv);
+
     Scalar256 k;
     rfc6979_nonce(priv, msg_hash, k);
-    if (scalar256_is_zero(k)) return false;
+    uint k_zero = ct_scalar_is_zero_mask(k);
 
     // CT: R = k*G (no secret-dependent branches)
     CTJacobianPoint R_jac = ct_generator_mul_metal(k);
@@ -295,10 +364,26 @@ inline bool ct_ecdsa_sign_recoverable_metal(thread const uchar msg_hash[32],
 
     uint s_zero = ct_scalar_is_zero_mask(s);
 
+    // Fail-closed output: zero r, s and recid when any mask is set (no branch).
+    uint fail = d_zero | k_zero | r_zero | s_zero;
+    Scalar256 zero_s;
+    for (int i = 0; i < 8; ++i) zero_s.limbs[i] = 0u;
+    ct_scalar_cmov(r_scalar, zero_s, fail);
+    ct_scalar_cmov(s, zero_s, fail);
+
     r_out = r_scalar;
     s_out = s;
-    recid_out = recid;
-    return (r_zero == 0) && (s_zero == 0);
+    recid_out = recid & (int)(~fail);
+
+    // Erase secret temporaries on every path (success and failure alike).
+    ct_sign_erase_scalar(k);
+    ct_sign_erase_scalar(k_inv);
+    ct_sign_erase_scalar(r_priv);
+    ct_sign_erase_scalar(sum);
+    ct_sign_erase_scalar(s);
+
+    if ((d_zero | k_zero | r_zero | s_zero) != 0u) return false;
+    return true;
 }
 
 #endif // SECP256K1_CT_SIGN_H

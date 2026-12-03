@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   notify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_COMMITS }}
     steps:

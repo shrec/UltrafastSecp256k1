@@ -40,7 +40,7 @@ permissions:
 
 jobs:
   benchmark:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # A CEILING for a runaway job, not a measurement of how long this takes.
     #
     # The ccache below is branch-scoped by GitHub: a run restores caches written
@@ -240,7 +240,7 @@ jobs:
         bin="$(find out/bench -type f -name bench_bch_schnorr -print -quit)"
         test -n "$bin"
         "$bin" --passes 3 --sizes 1,8,128,2048 \
-          --note "GitHub-hosted ubuntu-latest runner, no pinning, no turbo lock: DIAGNOSTIC ONLY, non-canonical" \
+          --note "GitHub-hosted ubuntu-24.04 runner, no pinning, no turbo lock: DIAGNOSTIC ONLY, non-canonical" \
           --json /tmp/bch_bench/bench_bch_schnorr_linux.json 2>&1 | tee /tmp/bch_bench/bench_bch_schnorr_linux.txt
 
     - name: Upload bench_bch_schnorr JSON

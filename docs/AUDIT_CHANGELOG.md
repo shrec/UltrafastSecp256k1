@@ -1,5 +1,404 @@
 # Audit Changelog
 
+## 2026-12-02 - ChillDKG distributed key generation for FROST (DRAFT spec): C++ API, C ABI, reference vectors, ChillDKG -> BIP-445 end-to-end
+
+**Spec.** "ChillDKG: Distributed Key Generation for FROST", **DRAFT**, Version
+0.3.0-dev, `Requires: 445`. It is pinned to the reference implementation
+(`chilldkg_ref/`: `chilldkg.py`, `encpedpop.py`, `simplpedpop.py`, `vss.py`,
+`util.py`) and the vectors of BlockstreamResearch/bip-frost-dkg at upstream
+commit `6d02583c7c251125f88552915b70380816a6e6e6` (vectors MIT OR CC0-1.0).
+
+**Existing primitives.** The existing `frost_keygen_begin` /
+`frost_keygen_finalize` (`frost.hpp`) is a plain Feldman/Pedersen DKG with
+1-based ids, `FROST...` derivation tags, no share encryption, no proofs of
+possession, no equality certificate and no recovery data. By inspection (it
+was not driven with the vectors: none of its outputs has a ChillDKG
+counterpart), nothing in it produces ChillDKG bytes, so it is left unchanged
+and not reused. Reused as is:
+the tagged-hash midstates (`tagged_hash.hpp`, incl. TapTweak), the CT ECDH
+`ecdh_compute` (SHA-256 of the compressed shared point, the libsecp256k1
+default the reference uses), `ct::schnorr_keypair_create` +
+`ct::schnorr_sign(msg, msglen)` and the variable-length `schnorr_verify` for
+CertEq and recovery acknowledgments, and the BIP-445 output types. New because
+nothing provides it: BIP340 with the tag prefix `BIP DKG/pop message` (the
+proof of possession; `ct::schnorr_sign` hard-wires the `BIP0340/*` midstates)
+and strict compressed-point decoding (the BIP-445 helpers are file-local).
+
+**Surface.**
+- **C++.** `secp256k1::chilldkg`: HostpubkeyGen, ParamsHash,
+  ParticipantStep1 / Step2 / Finalize / Investigate, CoordinatorStep1 /
+  Finalize / Investigate, ParticipantRecover, CoordinatorRecover,
+  RecoveryAckSign, RecoveryAcksVerify. Inputs are byte encodings only. Every
+  error names the reference exception (StatusName), its culprit
+  (participant_id / participant_id2) and the reference message; checks run in
+  the reference's order.
+- **States.** ParticipantState1 / ParticipantState2 / CoordinatorState /
+  InvestigationData are versioned opaque blobs (magic `CDS1` / `CDS2` / `CDSC` /
+  `CDSI`), single use: the consuming call erases them on every path, a reuse
+  is `InvalidState`.
+- **C ABI.** Thirteen functions, `ufsecp_chilldkg_*` (count 181 -> 194), plus
+  `ufsecp_chilldkg_fault` and the `UFSECP_CHILLDKG_*` length macros. Each is a
+  NULL / count / capacity gate followed by the engine. The context error
+  message is the reference message (or the exception class name); outputs are
+  zeroed on every failure; consumed state buffers are zeroed on every path.
+- **Build.** Built in the `SECP256K1_BUILD_FROST` source set; the CAAS row sits
+  under `SECP256K1_HAS_FROST`.
+
+**CT/VT boundary.**
+- Constant-time: everything that touches the host secret key, the session
+  randomness, the derived seed / aux randomness / encryption nonce, the VSS
+  coefficients, the shares (own, received, summed, tweaked, partial), the ECDH
+  outputs and pads, and the secret states. The host key uses
+  `parse_bytes_strict_nonzero`; products use `ct::generator_mul` /
+  `ct::scalar_mul` / `ct::scalar_add` / `ct::scalar_sub` / `ct::scalar_cneg`
+  and the CT ECDH; every secret copy is erased on every return path.
+- Variable-time (public inputs): params validation / hash, commitment sums,
+  pubshares, proof-of-possession and certificate verification, the whole
+  coordinator, CoordinatorRecover and RecoveryAcksVerify.
+- Known declassification: a share equal to zero (probability ~2^-256) is
+  mapped to the point at infinity by an explicit branch before the comparison
+  `share * G == pubshare`.
+
+**Evidence.** `audit/test_chilldkg_vectors.cpp` (module `chilldkg_vectors`,
+advisory=false): all 471 cases of the 12 vector files; 441 run through both
+APIs (byte-exact outputs, exact exception kind / culprit / message), the 30
+fixed-size inputValidation cases are ruled out by the types and asserted to be
+exactly that. Negatives: tampered share -> investigate blames the right
+participant; tampered certificate; wrong params; reused states; NULL args /
+BUF_TOO_SMALL before consumption; zeroed outputs; hostile lengths; an oversized
+caller state length (above the largest valid state, t = n = 128) is rejected
+before any allocation with INVALID_STATE and the caller buffer zeroed. End-to-end:
+ChillDKG n=3, t=2 -> `bip445::ValidateThresholdInfo` -> BIP-445 signing by
+every 2-subset -> `schnorr_verify` / `ufsecp_schnorr_verify`; recover
+reproduces every secret share. Degenerate signatures: a zero s or an all-zero
+R from the CT BIP340 signer (CertEq signature, recovery acknowledgment), or a
+zero s from the proof-of-possession signer, is an internal error
+(`UFSECP_ERR_INTERNAL`, outputs zeroed); unreachable with honest inputs, so no
+vector exercises it. No performance claim.
+
+## 2026-12-02 - BIP-445 FROST signing for BIP340 (DRAFT spec): conformance of the existing FROST, C++ API, C ABI, reference vectors
+
+**Spec.** BIP 445 "FROST Signing Protocol for BIP340 Signatures", **DRAFT**,
+Version 0.12.1. It is pinned to the reference implementation
+(`frost_ref/signing.py`) and the vectors at upstream commit
+`ba299badfbe647e670686de75578dd501a627028`. ChillDKG requires it.
+
+**Step 1: the existing FROST measured against the vectors.** The existing
+`frost.hpp` / `ufsecp_frost_*` was driven with the vectors by a scratch
+harness, mapping each BIP-445 id to `id + 1`:
+
+| BIP-445 function | Existing counterpart | Result (measured) | First divergence |
+|---|---|---|---|
+| ValidateThresholdInfo | none | cannot be driven | no counterpart |
+| NonceGen | `frost_sign_nonce_gen` | 0/6 secnonces match | tag: `FROST_nonce_hiding`/`_binding` over `seed \|\| be32(id)` plus a reject-and-rehash scalar, vs `BIP0445/nonce` over length-prefixed rand'/id/pubshare/xonly/msg/extra_in plus a wrapping reduction |
+| NonceAgg | none | cannot be driven | no aggregate nonce: R is built from per-signer binding factors |
+| Sign | `frost_sign` | 0/18 psigs match (only the 32-byte-msg cases can be expressed) | binding factor: per-signer `rho_i = H("FROST_binding", cbytes(Y) \|\| be32(id) \|\| D\|\|E... \|\| msg32)`, vs one `b = H("BIP0445/noncecoef", be32(u) \|\| sorted ids \|\| aggnonce \|\| xonly(Q) \|\| msg)` with `R = R1 + b*R2` |
+| Lagrange | `frost_lagrange_coefficient` | **conforms**, 26/26 under `x = id + 1` | none; reused by the new code |
+| Key / R parity | in `frost_sign` | conforms without tweaks | no `gacc`; diverges as soon as a tweak is applied |
+| PartialSigVerify | `frost_verify_partial` | 0/18 of the expected BIP-445 psigs accepted | same binding-factor divergence |
+| DeterministicSign | none | cannot be driven | no counterpart |
+| PartialSigAgg | `frost_aggregate` | cannot be driven | the sig_agg vectors carry only the aggnonce, while the old API needs per-signer commitments; no `tacc` term |
+| Tweaks (plain / x-only) | none | cannot be driven | no `gacc` / `tacc` |
+
+Encoding: the old API also fixes the message at 32 bytes. The vectors use
+0-, 32- and 38-byte messages.
+
+**Step 2: new spec-exact surface beside the existing FROST.** `frost.hpp` /
+`frost.cpp` / `ufsecp_frost_*` are unchanged.
+- **C++.** `secp256k1::bip445` provides:
+  - ValidateThresholdInfo, TweakCtxInit / ApplyTweak / ThreshPubkeyAndTweak /
+    GetXonlyPk / GetPlainPk;
+  - NonceGen (the spec's nonce_gen_internal with caller `rand`), NonceAgg;
+  - ValidateSessionParams / GetSessionValues;
+  - Sign, DeterministicSign, PartialSigVerify, PartialSigAgg.
+
+  Inputs are byte encodings only.
+- **Errors.** Every error names the spec failure: ErrorMessage() is the exact
+  ValueError text, or InvalidContribution with the culprit (Signer position or
+  Coordinator) and the contribution kind. Checks run in the reference's order.
+- **C ABI.** Eight functions, `ufsecp_bip445_*` (count 173 -> 181). Each is a
+  NULL / count gate followed by the spec in order. The context error message is
+  the spec message, and culprits are reported through `blame_out` /
+  `culprit_out`. Outputs are zeroed on every failure.
+- **Build.** Built in the `SECP256K1_BUILD_FROST` source set. The CAAS row sits
+  under `SECP256K1_HAS_FROST`.
+
+**CT/VT boundary.**
+- Constant-time: NonceGen, Sign and DeterministicSign in secshare, secnonce,
+  rand and aux_rand. secshare uses `parse_bytes_strict_nonzero`; products go
+  through the `ct::` layer; `SecretState` erases on every path.
+- Sign consumes the secnonce on every path in both APIs. A reuse fails.
+- The signer lookup is fail-closed.
+- Variable-time (public inputs): threshold info, tweaks, NonceAgg,
+  GetSessionValues, PartialSigVerify and PartialSigAgg.
+
+**Evidence.** CAAS module `bip445_vectors` (standard_vectors, advisory=false,
+`audit/test_bip445_vectors.cpp`).
+- All 7 vector files are embedded verbatim with path and commit attribution.
+  Their SHA-256 is checked at runtime.
+- Every case passes through both APIs: threshold_info 41, nonce_gen 6,
+  nonce_agg 5, sign_verify 109, tweak 36, det_sign 88, sig_agg 28. This
+  includes every error case with the spec's message or culprit.
+- Every valid sig_agg output also passes `schnorr_verify`.
+- Negatives: secnonce reuse; unknown, out-of-range and duplicate id;
+  pubshare/secshare mismatch; infinity aggnonce half accepted while an
+  undecodable half blames the coordinator; tampered psig blamed on the right
+  signer; NULL args with zeroed outputs; C++ vs ABI parity.
+- End-to-end: trusted dealer (`BIP0445/trusted/keygen`) -> NonceGen ->
+  NonceAgg -> Sign -> PartialSigVerify -> PartialSigAgg -> `schnorr_verify` /
+  `ufsecp_schnorr_verify`. Covered for 1-of-1, 1-of-3, 2-of-3, 3-of-5 and
+  5-of-7, untweaked and with x-only and plain tweaks, including a
+  deterministic last signer.
+- Host check (scratch g++ build, because sandboxed CMake configure is blocked):
+  1252 checks pass, 0 fail.
+
+## 2026-12-02 - BIP-340 half-aggregation (DRAFT spec): C++ API, C ABI, reference vectors
+
+**Surface.** New `secp256k1::halfagg::Aggregate` / `IncAggregate` /
+`VerifyAggregate` (`src/cpu/include/secp256k1/halfagg.hpp`,
+`src/cpu/src/halfagg.cpp`) and the C ABI `ufsecp_schnorr_halfagg_aggregate` /
+`_inc_aggregate` / `_verify` (`src/cpu/src/impl/ufsecp_halfagg.cpp`, included
+by `ufsecp_impl.cpp`). The code is gated by the existing
+`SECP256K1_BUILD_PIPPENGER` option, the module that carries `secp256k1::msm()`.
+The specification is a **DRAFT**: "Half-Aggregation of BIP 340 Signatures",
+BlockstreamResearch/cross-input-aggregation, commit
+`e44d77807fd9c2ed0f5c3cfb327a692a48056380`. The tag `HalfAgg/randomizer`, the
+encoding `r_0 || ... || r_{n-1} || s`, `z_0 = 1` and the 2^16 - 1 limit follow
+that commit. The tag is registered in `ci/check_tag_conformance.py`.
+
+**Variable-time by design.** Every input is public. No `ct::` primitive is
+used. VerifyAggregate computes `(-s)*G + sum z_i*R_i + (z_i*e_i)*P_i` with one
+`msm()` call and accepts only the point at infinity. It does not run a loop of
+separate scalar multiplications per signature. `lift_x` rejects `x >= p` and
+non-curve x for every key and `r_i`, and `s >= n` is rejected. The C++ API takes
+byte encodings only, so no caller-built off-curve `Point` can enter.
+
+**Spec semantics.** Aggregate / IncAggregate do not verify their inputs: they
+copy `r` unchecked and reduce `s` mod n. A tampered input signature therefore
+produces an aggregate that VerifyAggregate rejects. Two individually invalid
+signatures can still form a valid aggregate; this is the spec's "strange" test,
+reproduced here.
+
+**C ABI.** Explicit counts and buffer lengths. Error codes:
+- `UFSECP_ERR_NULL_ARG`: a NULL required pointer, or a NULL data pointer with a
+  nonzero count.
+- `UFSECP_ERR_BAD_INPUT`: more than 65535 signatures, checked without wrap and
+  before any read.
+- `UFSECP_ERR_BAD_SIG`: an aggregate length that is not `32 * (count + 1)`, a
+  bad `r_i`, or `s >= n`.
+- `UFSECP_ERR_BAD_PUBKEY`: a bad key.
+- `UFSECP_ERR_BUF_TOO_SMALL`: the output capacity is too small.
+- `UFSECP_ERR_VERIFY_FAIL`: the inputs are well formed but the equation fails.
+
+On every aggregate / inc_aggregate failure the whole output capacity is zeroed
+and the output length is set to 0.
+
+**Evidence.** CAAS module `schnorr_halfagg_vectors`
+(`audit/test_schnorr_halfagg_vectors.cpp`, standard_vectors, advisory=false). It
+embeds, with attribution, the three `test_verify_vectors` vectors and regenerates
+vectors 1 and 2 byte for byte from their keys. It reproduces
+`test_aggregate_verify`, `test_aggregate_verify_strange` and `test_edge_cases`
+through both the C++ API and the C ABI. Negative fixtures:
+- a flipped bit of `s` and of every `R_i`;
+- reordered pairs, one changed message, two swapped public keys;
+- over-limit and wrapping counts, and the empty-aggregate rule;
+- off-curve and `>= p` keys and `r`, `s >= n`, mismatched lengths;
+- an invalid input signature;
+- NULL arguments and a small output buffer, with the zeroed output checked.
+
+Property checks run seeded batches of 1, 2, 3, 17 and 100. For each batch,
+VerifyAggregate(Aggregate(x)) holds, IncAggregate composed from halves equals
+Aggregate of the whole, and C++ and ABI bytes are identical. The advisory
+ceiling is unchanged.
+
+## 2026-12-02 - BIP-374 DLEQ proofs: spec-exact API, official vectors, fail-closed C ABI
+
+**Surface.** New `secp256k1::bip374::GenerateProof` / `VerifyProof`
+(`src/cpu/include/secp256k1/bip374.hpp`, `src/cpu/src/bip374.cpp`) and the C ABI
+`ufsecp_bip374_dleq_prove` / `ufsecp_bip374_dleq_verify`
+(`src/cpu/src/impl/ufsecp_bip374.cpp`, included by `ufsecp_impl.cpp`), gated by
+the existing `SECP256K1_BUILD_ZK` option. Tagged hashes `BIP0374/aux`,
+`BIP0374/nonce` and `BIP0374/challenge`; G may be any valid point. The existing
+`zk::dleq_*` / `ufsecp_zk_dleq_*` ("ZK/..." tags) are unchanged and not
+wire-compatible with BIP-374.
+
+**CT/VT boundary.** Generation is constant-time in the secrets:
+- `a` is parsed with `Scalar::parse_bytes_strict_nonzero` (0 and >= n rejected,
+  no reduction).
+- A = a*G, C = a*B, R1 = k*G and R2 = k*B use `ct::generator_mul` when G is the
+  generator and `ct::scalar_mul` otherwise; s = k + e*a uses `ct::scalar_mul` /
+  `ct::scalar_add`; k = 0 is tested with `ct::scalar_is_zero`.
+- B and G are rejected when infinite or off-curve (`ct::point_is_on_curve`)
+  before any multiplication by `a`, so C = a*B cannot act as an invalid-curve
+  oracle. These branches are on public inputs only.
+- Secret state (`a`, the aux hash, the masked t, the nonce hash context, rand,
+  k, e*a, s and s bytes) lives in one `SecretState` object whose destructor
+  securely erases it on every return path; the local proof copy is erased
+  after it is copied out or when the self-verify fails.
+Verification is variable-time; A, B, C, G, m and the proof are public.
+
+**C ABI.** `msg32` is nullable (NULL = no message, distinct from 32 zero
+bytes). NULL required args return `UFSECP_ERR_NULL_ARG`, a = 0 or >= n
+`UFSECP_ERR_BAD_KEY`, undecodable or infinity point encodings
+`UFSECP_ERR_BAD_PUBKEY`, e or s >= n in a proof `UFSECP_ERR_BAD_INPUT`, and a
+non-verifying proof `UFSECP_ERR_VERIFY_FAIL`. `proof_out` is zeroed on every
+prove failure.
+
+**Evidence.** CAAS module `bip374_dleq_vectors`
+(`audit/test_bip374_dleq_vectors.cpp`, standard_vectors, advisory=false). It
+runs all 14 `test_vectors_generate_proof.csv` and 17
+`test_vectors_verify_proof.csv` rows from bitcoin/bips@8455d73d (embedded with
+attribution) byte-exactly through both the C++ API and the C ABI, plus
+fail-closed negatives: every single-bit flip of e||s, wrong / dropped / added
+message, swapped B/C, A = (a+1)*G, undecodable and infinity encodings of
+A/B/C/G, a = 0 / n / n+1 / 2^256-1, NULL args with a zeroed `proof_out`, e or
+s >= n, and C++ vs C ABI byte parity on derived statements with the generator
+and a custom G. The advisory ceiling is unchanged.
+
+## 2026-12-02 - CWD-independence probe directory chosen outside any source tree
+
+`regression_audit_source_root_cwd_independence` [1] chdirs to
+`temp_directory_path()/ufsecp_cwd_independence_probe` and asserts that the
+old CWD-only walk-up cannot find `src/cpu/src/ct_sign.cpp`. When `TMPDIR` points
+inside a checkout, the walk-up legitimately reaches the tree and [1] fails for a
+reason it does not test. Measured: a sandboxed host-validation stage whose
+build tree lives under `<repo>/.aiworkhub/runtime` failed the module twice
+(rc=1, 15-28 ms) while the same binary passed when rerun by hand, and
+`TMPDIR=<repo>/out/...` reproduces the [1] failure (6/7). The probe now takes the first base
+among `temp_directory_path()`, `/tmp` and `/var/tmp` with no source tree among
+its ancestors. Verified: 7/7 standalone and a memory_safety section pass with
+`TMPDIR` inside the repo, with `TMPDIR=/tmp` and with the default.
+
+## 2026-12-02 - Advisory ceiling 61 -> 64; canonical module counts regenerated
+
+The 4.7.0-wave CAAS entry below added three advisory=true modules without
+raising the TEST-004 ceiling, and left `docs/canonical_data.json` at the
+pre-wave counts. Both were caught by the local pre-push gates.
+- `ci/check_advisory_skip_ceiling.py`: `ADVISORY_CEILING` and its frozen twin
+  go from 61 to 64 for `gpu_ecdsa_verify_rx_above_order`,
+  `gpu_generator_mul_glv_boundary` and `gpu_metal_bch_schnorr_unsupported`.
+  Each needs GPU hardware and returns 77 without a device. Their CPU halves,
+  `regression_ecdsa_verify_rx_above_order` and `regression_gpu_ct_signer_zero_key`,
+  are advisory=false. `ci/test_check_advisory_skip_ceiling.py` check 6 pins
+  both claims to ALL_MODULES[]: the three GPU rows must be advisory=true and the
+  two CPU halves advisory=false.
+- `docs/canonical_data.json` regenerated by `ci/build_canonical_data.py`: 493
+  modules (215 non-exploit + 278 exploit PoCs). The derived counts in README,
+  AUDIT_COVERAGE, TEST_MATRIX and CROSS_PLATFORM_TEST_MATRIX follow from
+  `ci/sync_docs_from_canonical.py`.
+
+## 2026-12-01 - Metal CT signers reject a zero key; GPU opaque ECDSA scalars load like the CPU
+
+**Surface.** `src/metal/shaders/secp256k1_ct_sign.h` (`ct_ecdsa_sign_metal`,
+`ct_ecdsa_sign_recoverable_metal`, `ct_schnorr_sign_metal`),
+`src/metal/shaders/secp256k1_extended.h` (`ecdsa_sign_kernel`,
+`schnorr_sign_kernel`), and the opaque ECDSA scalar parse
+`lbtc_parse_opaque_scalar` in `src/gpu/src/gpu_backend_cuda.cu`,
+`src/opencl/kernels/secp256k1_extended.cl` and
+`src/metal/shaders/secp256k1_kernels.metal`. These are the two defects the
+modules in the entry below detected.
+
+**Finding 1: Metal CT signers accepted d = 0.** None of the three Metal CT
+signers tested the private key. `ct_schnorr_sign_metal` returned `true`
+unconditionally, so a zero key produced a "signature" with P = O and a success
+flag. `regression_gpu_ct_signer_zero_key` ZK-1 failed for all three (54/57).
+
+**Fix 1.** Each Metal CT signer now computes CT masks for d == 0, the nonce
+(k == 0 / k' == 0), r == 0 (R.x == 0 for BIP-340) and s == 0. It folds them
+into one final verdict, `if ((d_zero | k_zero | r_zero | s_zero) != 0u) return
+false;`, with no secret-dependent branch before it. This mirrors the OpenCL
+`ct_schnorr_sign_impl` verdict. When any mask is set, the outputs are CT-selected
+to zero (ECDSA r/s/recid; BIP-340 all 64 bytes). The recoverable signer's early
+`if (scalar256_is_zero(k)) return false;` became a mask. Secret temporaries
+(k, k^-1, r*d, the s accumulator, the BIP-340 adjusted key, t, nonce input,
+nonce hash and s bytes) are overwritten on every path. Kernel callers:
+- `ecdsa_sign_batch` and `schnorr_sign_batch` (`secp256k1_kernels.metal`)
+  already stored the verdict as the slot flag and zeroed the 64-byte output on
+  failure.
+- `ecdsa_sign_kernel` / `schnorr_sign_kernel` (`secp256k1_extended.h`) copied an
+  unwritten `sig` out on failure. They now zero it (GPU guardrail 9).
+
+The `extended.h` wrappers `ecdsa_sign`, `schnorr_sign` and
+`ecdsa_sign_recoverable` already rejected d = 0 before calling the CT signer.
+Metal is compiled by the macOS CI only.
+
+**Finding 2: GPU opaque ECDSA verify rejected rows the CPU accepts.**
+`ufsecp_gpu_ecdsa_verify_opaque_rows` and `ufsecp_gpu_ecdsa_verify_lbtc_columns`
+loaded each opaque little-endian scalar and rejected any raw value >= n. The CPU
+oracle (`parse_ecdsa_opaque_entry` -> `opaque_scalar_le` -> `Scalar::from_limbs`)
+reduces it by one subtraction of n.
+- Direction: the GPU is stricter, a false reject. The CPU accepts an opaque
+  r = x(R) with x(R) in [n, p).
+- Measured on CUDA (RTX 5060 Ti): `gpu_ecdsa_verify_rx_above_order` was 108
+  passed / 8 failed. All 8 failures were GRX-2 opaque rows and columns of kind
+  "r = x(R) (not reduced)".
+- OpenCL and Metal used the same reject-if->=-n parse.
+- libsecp256k1 accepts the same row. With 4x64 or 8x32 scalars it memcpy-loads
+  the opaque r and then compares x(R) with that raw value, where x(R) is in
+  [n, p).
+
+**Fix 2.** All three backends' `lbtc_parse_opaque_scalar` now load the limbs,
+subtract n once if the value is >= n (2^256 < 2n), and reject zero after the
+reduction. A raw r or s equal to n therefore reduces to 0 and is still rejected.
+The compact parse paths (`lbtc_parse_compact_scalar`, collect, recover) keep
+their strict r, s < n contract.
+
+| Item | Module | Before | After |
+|------|--------|--------|-------|
+| Metal CT signers, d = 0 | `regression_gpu_ct_signer_zero_key` ZK-1 | 54/57 (three Metal signers "ACCEPTS d == 0") | each Metal signer's zero mask reaches the final verdict |
+| GPU opaque r >= n | `gpu_ecdsa_verify_rx_above_order` GRX-2 | CUDA: 8 opaque row/column mismatches against the CPU opaque oracle | the opaque parse reduces mod n like the CPU; the host CUDA/OpenCL run decides |
+
+## 2026-12-01 - Permanent CAAS modules for the 4.7.0-wave GPU and CPU fixes
+
+**Surface.** GPU CT point layer and signers (OpenCL / Metal / CUDA), GPU ECDSA
+verify x-compare, Metal pipeline handling, CPU lane-parallel field arithmetic
+and CPU-feature dispatch. Several fixes in v4.6.2..dev landed with device-only
+checks (`opencl_audit_runner`, `gpu_audit_runner`, `metal_extended_test.mm`)
+or unit tests outside CAAS. Each one now has a module wired into
+`unified_audit_runner` and a standalone CTest target. No production code changed.
+
+New modules:
+- `regression_gpu_ct_glv_split_mixed_add` (ct_analysis, advisory=false,
+  `audit/test_regression_gpu_ct_glv_split_mixed_add.cpp`).
+- `regression_gpu_ct_signer_zero_key` (ct_analysis, advisory=false,
+  `audit/test_regression_gpu_ct_signer_zero_key.cpp`).
+- `regression_ecdsa_verify_rx_above_order` (differential, advisory=false,
+  `audit/test_regression_ecdsa_verify_rx_above_order.cpp`; the shim half RX-5 is
+  compiled into the standalone target when the shim is built).
+- `gpu_ecdsa_verify_rx_above_order` (differential, advisory=true, returns 77
+  with no GPU, `audit/test_gpu_ecdsa_verify_rx_above_order.cpp`).
+- `gpu_metal_bch_schnorr_unsupported` (differential, advisory=true, Metal
+  Paravirtual only, returns 77 elsewhere,
+  `audit/test_gpu_metal_bch_schnorr_unsupported.cpp`).
+- `lanes_field_differential` (differential, advisory=false,
+  `audit/test_lanes_field_differential.cpp`).
+- `gpu_generator_mul_glv_boundary` (differential, advisory=true, returns 77
+  with no GPU, `audit/test_gpu_generator_mul_glv_boundary.cpp`).
+
+Extended: `regression_metal_buffer_binding_order` gains MBB-5 and MBB-6.
+
+| Item | Module | Assertion | Pre-fix behaviour that fails it |
+|------|--------|-----------|---------------------------------|
+| CT mixed add P + (-P), OpenCL/Metal | `regression_gpu_ct_glv_split_mixed_add` MA-1, MA-2 | `ct_point_add_mixed`: `neg_point = h_zero & ~rr_zero & ~p.inf & ~q.inf`, canonical O CT-moved in under it, ORed into the final flag, no branch; CUDA flags Z3 == 0 | Pre-fix body has no `neg_point` and sets `infinity = p.inf & q.inf`: the embedded pre-fix bodies fail MA-1 (NC rows). Device check (not CAAS): `opencl_audit_runner` `ct_add_mixed_neg`. |
+| CT GLV split, OpenCL/Metal | `regression_gpu_ct_glv_split_mixed_add` GS-1..3; `gpu_generator_mul_glv_boundary` GGB-1 | Constants (g1, g2, -b1, -b2, lambda) equal the CPU's; body is the rounded Babai split; the split emulated with each backend's constants equals CPU `ct_glv_decompose` with halves < 2^128 on 0, 1, 2, 3, n-1, n-2, lambda, lambda +- 1, -lambda, 2^127, 2^128 - 1, 2^128, 2^128 + 1, (n-1)/2, (n+1)/2, a + b*lambda with \|a\|, \|b\| ~ 2^127 in all sign pairs, and 2048 seeded scalars. GGB-1: `ufsecp_gpu_generator_mul_batch` == `ufsecp_pubkey_create` on the same boundary scalars (minus 0) plus 512 full-range seeded scalars, every backend; it runs the CT k*G kernel on CUDA and Metal and the windowed one on OpenCL | Stub `k1 = k, k2 = 0`: fails GS-2 and, at k = lambda, \|k1\| ~ 2^254 fails GS-3 (NC rows); on Metal the stub split gives a wrong k*G, so GGB-1 fails at runtime (macOS CI). A one-bit change in g2 fails GS-1/GS-3. Device check: `ct_glv_scalar_mul`. |
+| CT signer rejects d = 0 | `regression_gpu_ct_signer_zero_key` ZK-1 | Each GPU signer that a batch-sign kernel calls tests the key for zero, and the test reaches the return value. The scan covers the CT signers, the OpenCL `extended.cl` and CUDA library signers, and the recoverable variants | The pre-fix OpenCL `ct_schnorr_sign_impl` verdict `(k_zero \| s_zero \| r_zero)` fails ZK-1 (NC row). **Fails on current dev for Metal**: `ct_ecdsa_sign_metal`, `ct_ecdsa_sign_recoverable_metal` and `ct_schnorr_sign_metal` (`src/metal/shaders/secp256k1_ct_sign.h`) never test `priv`. `ecdsa_sign_batch` / `schnorr_sign_batch` in `secp256k1_kernels.metal` store that verdict as the slot flag. A fix card is needed. |
+| ECDSA verify x(R) in [n, p) | `regression_ecdsa_verify_rx_above_order` RX-0..5, `gpu_ecdsa_verify_rx_above_order` GRX-1..4 | A signature constructed with r = x(R) - n is accepted by CPU, shim and every GPU verify route (batch, opaque rows, columns, collect); r = x(R) and r + 1 are rejected; recid 2 \| parity recovers Q on the CPU and on GPU ecrecover | A projective compare `X == r*Z^2` without the `r < p - n and X == (r + n)*Z^2` branch rejects the x(R) >= n rows, so GRX-1..3 differ from the CPU. Device checks: `ecdsa_verify_rx` in both backend runners. |
+| GPU hash160 register-only rewrite | mapped: `gpu_ops_equivalence` (`audit/test_gpu_ops_equivalence.cpp:585-616`, `:979-991`) | GPU hash160 of 33-byte keys == CPU `ufsecp_hash160` | A wrong padding or length in the register-only SHA-256 changes every digest. 65-byte keys cannot reach the ABI (`hash160_pubkey_batch` takes 33 bytes); their known answers live in `opencl_audit_runner` `hash160_kat` and `gpu_audit_runner`. |
+| Metal BCH unsupported on Paravirtual | `gpu_metal_bch_schnorr_unsupported` MBU-1..2; `regression_metal_buffer_binding_order` MBB-6 | Paravirtual device: `UFSECP_ERR_GPU_UNSUPPORTED`, outputs zeroed, and hash160 / ECDSA verify still work afterwards. Source: the outputs are cleared, then the Paravirtual check returns before `ensure_library()` / `make_pipeline()` | Without the guard, the backend compiles the pipeline: MBU-1 sees a launch error instead of UNSUPPORTED and MBU-2 fails. The body without the guard fails MBB-6 (NC rows). |
+| Metal nil pipeline | mapped: MBB-4 (`audit/test_regression_metal_buffer_binding_order.cpp:437-460`); new MBB-5 | No dispatch of an invalid pipeline; `make_pipeline` stores nil for a failed compile before returning, consults the cache first; `valid()` is `pipeline_ != nil` | A failure path without `pipeline_cache[function_name] = nil` fails MBB-5 (NC row). |
+| Lane field arithmetic + feature view | `lanes_field_differential` LF-1..3 | XCR0-aware decode; the mask only turns features off; dispatch never selects an unavailable backend; every available backend equals `FieldElement` on edge / limb-boundary / non-canonical / random inputs; the limb-bound counter does not move | A dropped carry at a 26/52-bit boundary or a non-canonical output fails LF-3. A decode that ignores XCR0 fails LF-1. |
+| Batch verify routes through the lanes | mapped: `lanes_verify_differential` (`audit/test_lanes_verify_differential.cpp:1272-1286`, `:1308-1322`) | With a backend forced, batches with 1-3 forged entries take the lane path (`batch_lane_dispatch_count` moves) and give the scalar verdict and invalid set | Without the routing, the dispatch counter does not move ("lanes forced: lane path taken" fails). |
+
+**Reach through the public GPU C ABI.** `ufsecp_gpu.h` has no sign op and no
+CT k*P op. `generator_mul_batch` runs the CT k*G kernel on CUDA and Metal
+(GGB-1) and the windowed one on OpenCL. `ecdh_batch` runs the variable-time
+`scalar_mul_glv` on OpenCL and Metal. Two contract checks therefore cannot be
+driven from CAAS: GPU batch signing with sk = 0 / n / n + 1 in a slot, and CT
+k*P at scalars whose ladder adds P + (-P). The modules above check those kernels
+from source and by emulation. The runtime evidence is the backend runners named
+in the table. `exploit_gpu_bip352_scalar_limb_order` drives CUDA's
+`ct_scalar_mul_varbase` with boundary scan keys.
+
 ## 2026-11-30 - Metal BCH Schnorr reports unsupported on the Apple Paravirtual device (NF-2026-00051)
 
 **Surface.** `MetalBackend::bch_schnorr_verify_batch`

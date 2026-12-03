@@ -73,12 +73,24 @@ from pathlib import Path
 # ultrafast_secp256k1_* removed the collision, so the module is mandatory and the
 # ceiling did not need to move after all. Recorded rather than silently reverted:
 # the right answer to "this module cannot be mandatory" was to fix the reason.
-ADVISORY_CEILING: int = 61
+#
+# 2026-12-02: 61 -> 64 -- three GPU regression modules for the 4.7.0 wave, each
+# advisory because it needs GPU hardware and returns ADVISORY_SKIP_CODE (77), never
+# 0, when no backend/device is present (reasons inline in ALL_MODULES[]):
+#   - "gpu_ecdsa_verify_rx_above_order": every GPU verify route and ecrecover vs the
+#     CPU on x(R) in [n, p) signatures; needs a CUDA/OpenCL/Metal device.
+#   - "gpu_generator_mul_glv_boundary": GPU CT k*G vs CPU pubkey_create at GLV-boundary
+#     scalars; needs a CUDA or Metal device.
+#   - "gpu_metal_bch_schnorr_unsupported": Metal-only (Apple Paravirtual device on
+#     macOS CI).
+# Their CPU halves are mandatory: "regression_ecdsa_verify_rx_above_order" and
+# "regression_gpu_ct_signer_zero_key" are advisory=false.
+ADVISORY_CEILING: int = 64
 
 # Frozen twin (CAAS meta-gate): bumping the ceiling requires updating BOTH constants,
 # turning a silent loosening into a deliberate, diff-visible change. Mirrors
 # RETROACTIVELY_COVERED_FROZEN_COUNT in ci/check_security_fix_has_test.py.
-ADVISORY_CEILING_FROZEN: int = 61
+ADVISORY_CEILING_FROZEN: int = 64
 assert ADVISORY_CEILING == ADVISORY_CEILING_FROZEN, (
     f"ADVISORY_CEILING ({ADVISORY_CEILING}) != ADVISORY_CEILING_FROZEN "
     f"({ADVISORY_CEILING_FROZEN}). Bump BOTH (and add advisory module(s) + docs) "

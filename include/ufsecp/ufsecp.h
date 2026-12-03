@@ -837,6 +837,70 @@ UFSECP_API ufsecp_error_t ufsecp_schnorr_batch_verify(
     ufsecp_ctx* ctx,
     const uint8_t* entries, size_t n);
 
+/* -- Schnorr half-aggregation (DRAFT spec) ----------------------------------
+ * Non-interactive half-aggregation of BIP-340 signatures as specified by the
+ * DRAFT "Half-Aggregation of BIP 340 Signatures" (BlockstreamResearch/
+ * cross-input-aggregation, half-aggregation.mediawiki, commit e44d7780...;
+ * e44d77807fd9c2ed0f5c3cfb327a692a48056380). The spec may still change.
+ * An aggregate of n signatures is 32 * (n + 1) bytes: r_0 || ... || r_{n-1} || s.
+ * Input rows are packed back to back:
+ *   pms row : [32-byte x-only pubkey | 32-byte msg | 64-byte sig] = 128 bytes
+ *   pm row  : [32-byte x-only pubkey | 32-byte msg]               =  64 bytes
+ * Every input is public; these functions are variable-time.
+ * Count zero is valid everywhere (the spec's empty aggregate is 32 zero bytes)
+ * and the matching data pointer may then be NULL.
+ * Aggregation does NOT verify the input signatures (spec semantics): verify
+ * each signature with ufsecp_schnorr_verify first if that is required.
+ * Output contract (aggregate / inc_aggregate): *aggsig_out_len is the
+ * capacity of aggsig_out on input and the written length on success; on
+ * EVERY failure with aggsig_out and aggsig_out_len non-NULL, all capacity
+ * bytes of aggsig_out are zeroed and *aggsig_out_len is set to 0.
+ * Built with SECP256K1_BUILD_PIPPENGER (like ufsecp_schnorr_batch_verify). */
+#define UFSECP_HALFAGG_MAX_SIGS       65535  /**< spec limit: n < 2^16 */
+#define UFSECP_HALFAGG_PMS_ENTRY_LEN  128    /**< pubkey32 | msg32 | sig64 */
+#define UFSECP_HALFAGG_PM_ENTRY_LEN   64     /**< pubkey32 | msg32 */
+
+/** Aggregate(pms): half-aggregate n BIP-340 signatures.
+ *  @return UFSECP_OK on success (*aggsig_out_len = 32 * (n + 1));
+ *          UFSECP_ERR_NULL_ARG if ctx, aggsig_out or aggsig_out_len is NULL,
+ *            or pms is NULL while n > 0;
+ *          UFSECP_ERR_BAD_INPUT if n > UFSECP_HALFAGG_MAX_SIGS;
+ *          UFSECP_ERR_BUF_TOO_SMALL if *aggsig_out_len < 32 * (n + 1). */
+UFSECP_API ufsecp_error_t ufsecp_schnorr_halfagg_aggregate(
+    ufsecp_ctx* ctx,
+    const uint8_t* pms, size_t n,
+    uint8_t* aggsig_out, size_t* aggsig_out_len);
+
+/** IncAggregate(aggsig, pm_aggd, pms_to_agg): add n_to_agg signatures to an
+ *  aggregate of n_aggd signatures. aggsig_out may alias aggsig.
+ *  @return UFSECP_OK on success (*aggsig_out_len = 32 * (n_aggd + n_to_agg + 1));
+ *          UFSECP_ERR_NULL_ARG if ctx, aggsig_out or aggsig_out_len is NULL, or
+ *            aggsig / pm_aggd / pms_to_agg is NULL with a nonzero length/count;
+ *          UFSECP_ERR_BAD_INPUT if n_aggd + n_to_agg > UFSECP_HALFAGG_MAX_SIGS;
+ *          UFSECP_ERR_BAD_SIG if aggsig_len != 32 * (n_aggd + 1);
+ *          UFSECP_ERR_BUF_TOO_SMALL if the output capacity is too small. */
+UFSECP_API ufsecp_error_t ufsecp_schnorr_halfagg_inc_aggregate(
+    ufsecp_ctx* ctx,
+    const uint8_t* aggsig, size_t aggsig_len,
+    const uint8_t* pm_aggd, size_t n_aggd,
+    const uint8_t* pms_to_agg, size_t n_to_agg,
+    uint8_t* aggsig_out, size_t* aggsig_out_len);
+
+/** VerifyAggregate(aggsig, pm_aggd): verify an aggregate of n signatures.
+ *  @return UFSECP_OK if valid;
+ *          UFSECP_ERR_NULL_ARG if ctx is NULL, or aggsig / pm_aggd is NULL
+ *            with a nonzero length/count;
+ *          UFSECP_ERR_BAD_INPUT if n > UFSECP_HALFAGG_MAX_SIGS;
+ *          UFSECP_ERR_BAD_SIG if aggsig_len != 32 * (n + 1), an r_i is not the
+ *            x-coordinate of a curve point (or >= p), or s >= n;
+ *          UFSECP_ERR_BAD_PUBKEY if a public key is >= p or not on the curve;
+ *          UFSECP_ERR_VERIFY_FAIL if every encoding is valid but the
+ *            aggregate equation does not hold. */
+UFSECP_API ufsecp_error_t ufsecp_schnorr_halfagg_verify(
+    ufsecp_ctx* ctx,
+    const uint8_t* aggsig, size_t aggsig_len,
+    const uint8_t* pm_aggd, size_t n);
+
 /** ECDSA batch verify: verify N signatures in one call.
  *  Each entry: [32-byte msg | 33-byte pubkey | 64-byte sig] = 129 bytes.
  *  Returns UFSECP_OK if ALL valid. */
@@ -1196,6 +1260,480 @@ UFSECP_API ufsecp_error_t ufsecp_frost_aggregate(
     const uint8_t msg32[32],
     uint8_t sig64_out[64]);
 
+/* -- BIP-445 FROST signing for BIP340 (DRAFT spec, Version 0.12.1) ---------
+ * Spec-exact BIP-445 ("BIP0445/..." tags), pinned to the reference
+ * implementation and vectors at upstream commit
+ * ba299badfbe647e670686de75578dd501a627028. SEPARATE from, and
+ * wire-incompatible with, ufsecp_frost_* above (1-based ids, RFC-9591-style
+ * binding, 32-byte messages, no tweaks); those functions are unchanged.
+ *
+ * Conventions (exactly as the spec):
+ *   - participant ids are 0-based, 0 <= id <= n - 1, n <= 128;
+ *   - pubshares / thresh_pk are 33-byte compressed points;
+ *   - secnonce = k1 || k2 (64 bytes, treat as OPAQUE and single-use),
+ *     pubnonce = cbytes(R1) || cbytes(R2) (66 bytes),
+ *     aggnonce = cbytes_ext(R1) || cbytes_ext(R2) (66 bytes; a half may be
+ *     33 zero bytes = point at infinity);
+ *   - msg is any length: msg may be NULL only when msg_len == 0.
+ * Session parameters (shared by sign / deterministic_sign / verify / agg):
+ *   n, t, ids[u] (uint32_t), pubshares33 (u * 33 bytes; NULL = absent where
+ *   the spec allows it), thresh_pk33, tweaks32 (n_tweaks * 32 bytes),
+ *   is_xonly (n_is_xonly bytes, 0 = plain tweak, non-zero = x-only tweak),
+ *   msg / msg_len. n_tweaks and n_is_xonly are separate so the spec's
+ *   length-mismatch check is reachable; tweaks32 / is_xonly may be NULL only
+ *   when their count is 0.
+ *
+ * Errors. A spec ValueError returns UFSECP_ERR_BAD_INPUT (BAD_KEY for an
+ * out-of-range secshare or a secshare that does not match the signer's
+ * pubshare; BAD_PUBKEY for an undecodable thresh_pk or pubshare) and sets
+ * ufsecp_last_error_msg() to the spec's exact message string. A spec
+ * InvalidContributionError returns UFSECP_ERR_BAD_INPUT and reports the
+ * culprit through the optional blame_out / culprit_out (either may be NULL):
+ *   *blame_out = UFSECP_BIP445_BLAME_SIGNER, *culprit_out = position of the
+ *                offending entry in the input list, or
+ *   *blame_out = UFSECP_BIP445_BLAME_COORDINATOR (the spec's signer_index =
+ *                None; *culprit_out = 0).
+ * The contribution kind is fixed per function: nonce_agg / partial_sig_verify
+ * -> pubnonce, sign -> aggnonce, deterministic_sign -> aggothernonce,
+ * partial_sig_agg -> psig. On every other outcome *blame_out =
+ * UFSECP_BIP445_BLAME_NONE and *culprit_out = 0.
+ * Every output buffer is zeroed first whenever it is non-NULL, so it holds
+ * zeros after EVERY failure. Built with SECP256K1_BUILD_FROST. */
+#define UFSECP_BIP445_MAX_PARTICIPANTS   128
+#define UFSECP_BIP445_SECNONCE_LEN       64   /**< k1 || k2 (opaque, single-use) */
+#define UFSECP_BIP445_PUBNONCE_LEN       66   /**< cbytes(R1) || cbytes(R2) */
+#define UFSECP_BIP445_AGGNONCE_LEN       66   /**< cbytes_ext(R1) || cbytes_ext(R2) */
+#define UFSECP_BIP445_PSIG_LEN           32
+#define UFSECP_BIP445_BLAME_NONE         0u
+#define UFSECP_BIP445_BLAME_SIGNER       1u
+#define UFSECP_BIP445_BLAME_COORDINATOR  2u
+
+/** BIP-445 ValidateThresholdInfo(t, thresh_pk, pubshares). Variable-time.
+ *  pubshares33 holds n entries of 33 bytes; present[i] == 0 marks entry i as
+ *  unavailable (its bytes are ignored); present == NULL means all present.
+ *  @return UFSECP_OK if the threshold info is valid;
+ *          UFSECP_ERR_NULL_ARG if ctx or thresh_pk33 is NULL, or pubshares33
+ *            is NULL with n > 0;
+ *          UFSECP_ERR_BAD_PUBKEY if thresh_pk33 or a present pubshare does not
+ *            decode;
+ *          UFSECP_ERR_BAD_INPUT for every other spec ValueError. */
+UFSECP_API ufsecp_error_t ufsecp_bip445_validate_threshold_info(
+    ufsecp_ctx* ctx,
+    uint32_t t,
+    const uint8_t thresh_pk33[33],
+    const uint8_t* pubshares33,
+    const uint8_t* present,
+    size_t n);
+
+/** BIP-445 thresh_pubkey_and_tweak: apply plain / x-only tweaks in order.
+ *  Variable-time. Outputs the tweaked threshold key (33-byte compressed) and
+ *  its x-only form (the BIP340 key the final signature verifies under).
+ *  @return UFSECP_OK; UFSECP_ERR_NULL_ARG; UFSECP_ERR_BAD_PUBKEY if
+ *          thresh_pk33 does not decode; UFSECP_ERR_BAD_INPUT if the counts
+ *          differ, a tweak is >= n, or a tweaked key is infinity. */
+UFSECP_API ufsecp_error_t ufsecp_bip445_thresh_pubkey_and_tweak(
+    ufsecp_ctx* ctx,
+    const uint8_t thresh_pk33[33],
+    const uint8_t* tweaks32, size_t n_tweaks,
+    const uint8_t* is_xonly, size_t n_is_xonly,
+    uint8_t tweaked_pk33_out[33],
+    uint8_t tweaked_xonly32_out[32]);
+
+/** BIP-445 NonceGen with caller randomness (the spec's nonce_gen_internal).
+ *  rand32 MUST be fresh uniform randomness on every call. Optional inputs
+ *  (NULL = absent): secshare32, signer_id (must be < 128), pubshare33,
+ *  thresh_pk_xonly32, msg (absent != empty), extra_in (absent == empty).
+ *  Constant-time in rand32 and secshare32.
+ *  @return UFSECP_OK; UFSECP_ERR_NULL_ARG if ctx, rand32, secnonce_out or
+ *          pubnonce_out is NULL, or msg / extra_in is NULL with a non-zero
+ *          length; UFSECP_ERR_BAD_INPUT if *signer_id >= 128, or if
+ *          extra_in_len > 0xFFFFFFFF ("The extra_in input is too long.",
+ *          rejected before extra_in is read; outputs zeroed);
+ *          UFSECP_ERR_INTERNAL if a derived nonce is zero (negligible). */
+UFSECP_API ufsecp_error_t ufsecp_bip445_nonce_gen(
+    ufsecp_ctx* ctx,
+    const uint8_t rand32[32],
+    const uint8_t* secshare32,
+    const uint32_t* signer_id,
+    const uint8_t* pubshare33,
+    const uint8_t* thresh_pk_xonly32,
+    const uint8_t* msg, size_t msg_len,
+    const uint8_t* extra_in, size_t extra_in_len,
+    uint8_t secnonce_out[UFSECP_BIP445_SECNONCE_LEN],
+    uint8_t pubnonce_out[UFSECP_BIP445_PUBNONCE_LEN]);
+
+/** BIP-445 NonceAgg(pubnonces). Variable-time. pubnonces holds n entries of
+ *  66 bytes. An undecodable pubnonce is an InvalidContributionError blamed on
+ *  its position (UFSECP_BIP445_BLAME_SIGNER).
+ *  @return UFSECP_OK; UFSECP_ERR_NULL_ARG; UFSECP_ERR_BAD_INPUT. */
+UFSECP_API ufsecp_error_t ufsecp_bip445_nonce_agg(
+    ufsecp_ctx* ctx,
+    const uint8_t* pubnonces, size_t n,
+    uint8_t aggnonce_out[UFSECP_BIP445_AGGNONCE_LEN],
+    uint32_t* blame_out, size_t* culprit_out);
+
+/** BIP-445 Sign(secnonce, secshare, signer_id, session_ctx).
+ *  Constant-time in secnonce and secshare. secnonce is CONSUMED: it is
+ *  overwritten with zeros on EVERY return path (whenever non-NULL), so a
+ *  second call with the same buffer fails with "The first half of secnonce is
+ *  out of range.". An undecodable aggnonce half is an InvalidContributionError
+ *  blamed on the coordinator. pubshares33 may be NULL.
+ *  @return UFSECP_OK; UFSECP_ERR_NULL_ARG; UFSECP_ERR_BAD_KEY (secshare zero /
+ *          >= n, or it does not match the signer's pubshare);
+ *          UFSECP_ERR_BAD_PUBKEY (a pubshare does not decode);
+ *          UFSECP_ERR_BAD_INPUT (every other spec error);
+ *          UFSECP_ERR_INTERNAL (failed self-verification, negligible). */
+UFSECP_API ufsecp_error_t ufsecp_bip445_sign(
+    ufsecp_ctx* ctx,
+    uint8_t secnonce[UFSECP_BIP445_SECNONCE_LEN],
+    const uint8_t secshare32[32],
+    uint32_t signer_id,
+    uint32_t n, uint32_t t,
+    const uint32_t* ids, size_t u,
+    const uint8_t* pubshares33,
+    const uint8_t thresh_pk33[33],
+    const uint8_t aggnonce[UFSECP_BIP445_AGGNONCE_LEN],
+    const uint8_t* tweaks32, size_t n_tweaks,
+    const uint8_t* is_xonly, size_t n_is_xonly,
+    const uint8_t* msg, size_t msg_len,
+    uint8_t psig32_out[UFSECP_BIP445_PSIG_LEN],
+    uint32_t* blame_out, size_t* culprit_out);
+
+/** BIP-445 DeterministicSign(secshare, signer_id, aggothernonce, ..., aux_rand).
+ *  Stateless signing for the LAST signer of a round. aggothernonce must be
+ *  NULL iff u == 1; aux_rand32 is optional (NULL = absent). Constant-time in
+ *  secshare32 and aux_rand32. An undecodable aggothernonce is an
+ *  InvalidContributionError blamed on the coordinator. Outputs this signer's
+ *  pubnonce (to be sent to the coordinator) and its partial signature.
+ *  @return as ufsecp_bip445_sign. */
+UFSECP_API ufsecp_error_t ufsecp_bip445_deterministic_sign(
+    ufsecp_ctx* ctx,
+    const uint8_t secshare32[32],
+    uint32_t signer_id,
+    const uint8_t* aggothernonce66,
+    uint32_t n, uint32_t t,
+    const uint32_t* ids, size_t u,
+    const uint8_t* pubshares33,
+    const uint8_t thresh_pk33[33],
+    const uint8_t* tweaks32, size_t n_tweaks,
+    const uint8_t* is_xonly, size_t n_is_xonly,
+    const uint8_t* msg, size_t msg_len,
+    const uint8_t* aux_rand32,
+    uint8_t pubnonce_out[UFSECP_BIP445_PUBNONCE_LEN],
+    uint8_t psig32_out[UFSECP_BIP445_PSIG_LEN],
+    uint32_t* blame_out, size_t* culprit_out);
+
+/** BIP-445 PartialSigVerify(psig, pubnonces, ..., i). Variable-time.
+ *  pubnonces and pubshares33 each hold u entries (66 / 33 bytes);
+ *  signer_index is the position i of the signer in ids. An undecodable
+ *  pubnonce is an InvalidContributionError blamed on its position.
+ *  @return UFSECP_OK if the partial signature is valid;
+ *          UFSECP_ERR_VERIFY_FAIL only for a well-formed but invalid psig
+ *            (psig >= n, or the verification equation fails);
+ *          UFSECP_ERR_NULL_ARG;
+ *          UFSECP_ERR_BAD_INPUT with blame (UFSECP_BIP445_BLAME_SIGNER,
+ *            culprit = its position) for an undecodable pubnonce;
+ *          UFSECP_ERR_BAD_PUBKEY if a pubshare does not decode;
+ *          UFSECP_ERR_BAD_INPUT (other spec errors). */
+UFSECP_API ufsecp_error_t ufsecp_bip445_partial_sig_verify(
+    ufsecp_ctx* ctx,
+    const uint8_t psig32[UFSECP_BIP445_PSIG_LEN],
+    const uint8_t* pubnonces,
+    uint32_t n, uint32_t t,
+    const uint32_t* ids, size_t u,
+    const uint8_t* pubshares33,
+    const uint8_t thresh_pk33[33],
+    const uint8_t* tweaks32, size_t n_tweaks,
+    const uint8_t* is_xonly, size_t n_is_xonly,
+    const uint8_t* msg, size_t msg_len,
+    size_t signer_index,
+    uint32_t* blame_out, size_t* culprit_out);
+
+/** BIP-445 PartialSigAgg(psigs, session_ctx) -> 64-byte BIP340 signature.
+ *  Variable-time. psigs holds n_psigs entries of 32 bytes (must equal u). A
+ *  psig >= n is an InvalidContributionError blamed on its position.
+ *  pubshares33 may be NULL.
+ *  @return UFSECP_OK; UFSECP_ERR_NULL_ARG; UFSECP_ERR_BAD_PUBKEY;
+ *          UFSECP_ERR_BAD_INPUT. */
+UFSECP_API ufsecp_error_t ufsecp_bip445_partial_sig_agg(
+    ufsecp_ctx* ctx,
+    const uint8_t* psigs, size_t n_psigs,
+    uint32_t n, uint32_t t,
+    const uint32_t* ids, size_t u,
+    const uint8_t* pubshares33,
+    const uint8_t thresh_pk33[33],
+    const uint8_t aggnonce[UFSECP_BIP445_AGGNONCE_LEN],
+    const uint8_t* tweaks32, size_t n_tweaks,
+    const uint8_t* is_xonly, size_t n_is_xonly,
+    const uint8_t* msg, size_t msg_len,
+    uint8_t sig64_out[64],
+    uint32_t* blame_out, size_t* culprit_out);
+
+/* -- ChillDKG distributed key generation for FROST (DRAFT spec, v0.3.0-dev) --
+ * Spec-exact ChillDKG ("BIP DKG/..." tags; Status DRAFT, Version 0.3.0-dev,
+ * "Requires: 445"), pinned to the reference implementation and vectors of
+ * BlockstreamResearch/bip-frost-dkg at upstream commit
+ * 6d02583c7c251125f88552915b70380816a6e6e6. Its output feeds the
+ * ufsecp_bip445_* functions above directly: the threshold public key and the
+ * pubshares are 33-byte compressed points, the secret share is 32 bytes and
+ * participant ids are the same 0-based ids.
+ *
+ * Conventions (exactly as the spec):
+ *   - session parameters = hostpubkeys33 (n entries of 33 bytes, compressed
+ *     host public keys, in the agreed order) and the threshold t,
+ *     1 <= t <= n <= 128 (otherwise the spec's ThresholdOrCountError);
+ *   - every message, the recovery data and the investigation messages are
+ *     the spec's byte serialisations; their lengths are given by the
+ *     UFSECP_CHILLDKG_*_LEN macros below and are checked against (t, n);
+ *   - lists of variable-length participant messages are passed as one
+ *     concatenated buffer plus an array of per-message lengths, so the spec's
+ *     per-message length check is reachable;
+ *   - states (state1, state2, cstate, invdata) are OPAQUE, versioned byte
+ *     blobs of the given length. Each is SINGLE USE: the consuming function
+ *     overwrites the caller's buffer with zeros on EVERY return path after
+ *     the up-front capacity check (UFSECP_ERR_BUF_TOO_SMALL leaves the state
+ *     intact), so a second call with the same buffer fails
+ *     (UFSECP_CHILLDKG_FAULT_INVALID_STATE).
+ *     state2 and invdata contain SECRETS (the secret share, decryption pads):
+ *     keep them as confidential as the host secret key and erase any copy.
+ *   - an output buffer of a given length must be at least as large as the
+ *     corresponding *_LEN macro (UFSECP_ERR_BUF_TOO_SMALL otherwise; the
+ *     state-consuming functions check this BEFORE consuming the state).
+ *
+ * Errors. A spec exception returns a non-OK code, sets
+ * ufsecp_last_error_msg() to the reference's message (or the exception
+ * class name where the reference has none) and, when fault_out is non-NULL,
+ * reports the exception kind and the culprit identity:
+ *   HOSTSECKEY -> UFSECP_ERR_BAD_KEY; INVALID_HOSTPUBKEY -> UFSECP_ERR_BAD_PUBKEY;
+ *   INVALID_RECOVERY_ACK -> UFSECP_ERR_VERIFY_FAIL; INTERNAL -> UFSECP_ERR_INTERNAL;
+ *   every other kind -> UFSECP_ERR_BAD_INPUT.
+ * fault_out->participant_id is the culprit for INVALID_HOSTPUBKEY,
+ * FAULTY_PARTICIPANT, FAULTY_PARTICIPANT_OR_COORDINATOR and
+ * INVALID_RECOVERY_ACK, and the first duplicate for DUPLICATE_HOSTPUBKEY
+ * (participant_id2 = the second); otherwise both are 0. On success and on
+ * NULL_ARG / BUF_TOO_SMALL, fault_out->kind is UFSECP_CHILLDKG_FAULT_NONE.
+ * Every output buffer is zeroed first whenever it is non-NULL, so it holds
+ * zeros after EVERY failure. Built with SECP256K1_BUILD_FROST. */
+#define UFSECP_CHILLDKG_MAX_PARTICIPANTS 128
+#define UFSECP_CHILLDKG_PMSG1_LEN(t, n)  (33u * (size_t)(t) + 32u * (size_t)(n) + 97u)
+#define UFSECP_CHILLDKG_PMSG2_LEN        64u
+#define UFSECP_CHILLDKG_CMSG1_LEN(t, n)  (162u * (size_t)(n) + 33u * ((size_t)(t) - 1u))
+#define UFSECP_CHILLDKG_CMSG2_LEN(n)     (64u * (size_t)(n))
+#define UFSECP_CHILLDKG_CINV_LEN(n)      (65u * (size_t)(n))
+#define UFSECP_CHILLDKG_RECOVERY_DATA_LEN(t, n) (4u + 33u * (size_t)(t) + 162u * (size_t)(n))
+#define UFSECP_CHILLDKG_STATE1_LEN(n)    (82u + 33u * (size_t)(n))
+#define UFSECP_CHILLDKG_STATE2_LEN(t, n) (40u + 33u * (size_t)(t) + 98u * (size_t)(n))
+#define UFSECP_CHILLDKG_CSTATE_LEN(t, n) (8u + 33u * (size_t)(t) + 98u * (size_t)(n))
+#define UFSECP_CHILLDKG_INVDATA_LEN(n)   (109u + 32u * (size_t)(n))
+
+/* fault_out->kind: the spec exception that was raised. */
+#define UFSECP_CHILLDKG_FAULT_NONE                               0u
+#define UFSECP_CHILLDKG_FAULT_HOSTSECKEY                         1u
+#define UFSECP_CHILLDKG_FAULT_INVALID_HOSTPUBKEY                 2u
+#define UFSECP_CHILLDKG_FAULT_DUPLICATE_HOSTPUBKEY               3u
+#define UFSECP_CHILLDKG_FAULT_THRESHOLD_OR_COUNT                 4u
+#define UFSECP_CHILLDKG_FAULT_RANDOMNESS                         5u
+#define UFSECP_CHILLDKG_FAULT_LENGTH_DOES_NOT_MATCH_PARAMS       6u
+#define UFSECP_CHILLDKG_FAULT_FAULTY_PARTICIPANT                 7u
+#define UFSECP_CHILLDKG_FAULT_FAULTY_PARTICIPANT_OR_COORDINATOR  8u
+#define UFSECP_CHILLDKG_FAULT_FAULTY_COORDINATOR                 9u
+#define UFSECP_CHILLDKG_FAULT_UNKNOWN_FAULTY_PARTICIPANT_OR_COORDINATOR 10u
+#define UFSECP_CHILLDKG_FAULT_RECOVERY_DATA                      11u
+#define UFSECP_CHILLDKG_FAULT_INVALID_RECOVERY_ACK               12u
+#define UFSECP_CHILLDKG_FAULT_INVALID_STATE                      13u  /**< malformed / reused state */
+#define UFSECP_CHILLDKG_FAULT_INTERNAL                           14u
+
+typedef struct {
+    uint32_t kind;            /**< UFSECP_CHILLDKG_FAULT_* */
+    uint32_t participant_id;  /**< culprit / suspect, or the first duplicate */
+    uint32_t participant_id2; /**< the second duplicate (DUPLICATE_HOSTPUBKEY) */
+} ufsecp_chilldkg_fault;
+
+/** hostpubkey_gen(hostseckey): the 33-byte compressed host public key.
+ *  Constant-time in hostseckey32.
+ *  @return UFSECP_OK; UFSECP_ERR_NULL_ARG; UFSECP_ERR_BAD_KEY (zero or >= n). */
+UFSECP_API ufsecp_error_t ufsecp_chilldkg_hostpubkey_gen(
+    ufsecp_ctx* ctx,
+    const uint8_t hostseckey32[32],
+    uint8_t hostpubkey33_out[33]);
+
+/** params_hash(params): 32-byte hash for out-of-band comparison. Variable-time.
+ *  @return UFSECP_OK; UFSECP_ERR_NULL_ARG (ctx / output NULL, or hostpubkeys33
+ *          NULL with n > 0); BAD_PUBKEY / BAD_INPUT for the spec errors. */
+UFSECP_API ufsecp_error_t ufsecp_chilldkg_params_hash(
+    ufsecp_ctx* ctx,
+    const uint8_t* hostpubkeys33, size_t n, uint32_t t,
+    uint8_t params_hash32_out[32],
+    ufsecp_chilldkg_fault* fault_out);
+
+/** participant_step1(hostseckey, params, random). random32 MUST be fresh
+ *  randomness. Writes state1 (UFSECP_CHILLDKG_STATE1_LEN(n) bytes) and pmsg1
+ *  (UFSECP_CHILLDKG_PMSG1_LEN(t, n) bytes). Constant-time in hostseckey32 and
+ *  random32.
+ *  @return UFSECP_OK; NULL_ARG; BUF_TOO_SMALL; BAD_KEY (HOSTSECKEY: invalid,
+ *          or not in hostpubkeys); BAD_PUBKEY; BAD_INPUT (RANDOMNESS for an
+ *          all-zero random32, THRESHOLD_OR_COUNT, DUPLICATE_HOSTPUBKEY). */
+UFSECP_API ufsecp_error_t ufsecp_chilldkg_participant_step1(
+    ufsecp_ctx* ctx,
+    const uint8_t hostseckey32[32],
+    const uint8_t* hostpubkeys33, size_t n, uint32_t t,
+    const uint8_t random32[32],
+    uint8_t* state1_out, size_t state1_len,
+    uint8_t* pmsg1_out, size_t pmsg1_len,
+    ufsecp_chilldkg_fault* fault_out);
+
+/** participant_step2(hostseckey, state1, cmsg1, aux_rand). state1 is CONSUMED
+ *  (zeroed on every return path). Writes state2 (SECRET,
+ *  UFSECP_CHILLDKG_STATE2_LEN(t, n) bytes) and pmsg2 (64 bytes). On
+ *  UNKNOWN_FAULTY_PARTICIPANT_OR_COORDINATOR, invdata_out (optional; SECRET,
+ *  UFSECP_CHILLDKG_INVDATA_LEN(n) bytes) receives the investigation data for
+ *  ufsecp_chilldkg_participant_investigate. Constant-time in hostseckey32,
+ *  the decrypted share and aux_rand32.
+ *  @return UFSECP_OK; NULL_ARG; BUF_TOO_SMALL; BAD_KEY; BAD_INPUT
+ *          (LENGTH_DOES_NOT_MATCH_PARAMS, FAULTY_COORDINATOR,
+ *          FAULTY_PARTICIPANT_OR_COORDINATOR with the suspect,
+ *          UNKNOWN_FAULTY_PARTICIPANT_OR_COORDINATOR, INVALID_STATE). */
+UFSECP_API ufsecp_error_t ufsecp_chilldkg_participant_step2(
+    ufsecp_ctx* ctx,
+    const uint8_t hostseckey32[32],
+    uint8_t* state1, size_t state1_len,
+    const uint8_t* cmsg1, size_t cmsg1_len,
+    const uint8_t aux_rand32[32],
+    uint8_t* state2_out, size_t state2_len,
+    uint8_t pmsg2_out[64],
+    uint8_t* invdata_out, size_t invdata_len,
+    ufsecp_chilldkg_fault* fault_out);
+
+/** participant_finalize(state2, cmsg2). state2 is CONSUMED (zeroed on every
+ *  return path). Outputs the secret share (32 bytes), the threshold public
+ *  key (33 bytes), the n pubshares (n * 33 bytes) and the recovery data
+ *  (UFSECP_CHILLDKG_RECOVERY_DATA_LEN(t, n) bytes).
+ *  @return UFSECP_OK; NULL_ARG; BUF_TOO_SMALL; BAD_INPUT
+ *          (LENGTH_DOES_NOT_MATCH_PARAMS, FAULTY_COORDINATOR, INVALID_STATE). */
+UFSECP_API ufsecp_error_t ufsecp_chilldkg_participant_finalize(
+    ufsecp_ctx* ctx,
+    uint8_t* state2, size_t state2_len,
+    const uint8_t* cmsg2, size_t cmsg2_len,
+    uint8_t secshare32_out[32],
+    uint8_t thresh_pk33_out[33],
+    uint8_t* pubshares33_out, size_t pubshares_len,
+    uint8_t* recovery_data_out, size_t recovery_data_len,
+    ufsecp_chilldkg_fault* fault_out);
+
+/** participant_investigate(error, cinv). invdata (from participant_step2) is
+ *  CONSUMED (zeroed on every return path). NEVER returns UFSECP_OK: the
+ *  verdict is fault_out->kind = FAULTY_PARTICIPANT_OR_COORDINATOR (suspect in
+ *  participant_id) or FAULTY_COORDINATOR (UFSECP_ERR_BAD_INPUT), or
+ *  LENGTH_DOES_NOT_MATCH_PARAMS / INVALID_STATE (BAD_INPUT), or INTERNAL when
+ *  every input is consistent. Constant-time in the decrypted partial shares. */
+UFSECP_API ufsecp_error_t ufsecp_chilldkg_participant_investigate(
+    ufsecp_ctx* ctx,
+    uint8_t* invdata, size_t invdata_len,
+    const uint8_t* cinv, size_t cinv_len,
+    ufsecp_chilldkg_fault* fault_out);
+
+/** coordinator_step1(pmsgs1, params). Variable-time. pmsgs1 holds n_pmsgs1
+ *  concatenated messages, pmsg1_lens[i] the length of message i. Writes
+ *  cstate (UFSECP_CHILLDKG_CSTATE_LEN(t, n)) and cmsg1
+ *  (UFSECP_CHILLDKG_CMSG1_LEN(t, n)).
+ *  @return UFSECP_OK; NULL_ARG; BUF_TOO_SMALL; BAD_PUBKEY; BAD_INPUT
+ *          (THRESHOLD_OR_COUNT, DUPLICATE_HOSTPUBKEY,
+ *          LENGTH_DOES_NOT_MATCH_PARAMS, FAULTY_PARTICIPANT with the culprit). */
+UFSECP_API ufsecp_error_t ufsecp_chilldkg_coordinator_step1(
+    ufsecp_ctx* ctx,
+    const uint8_t* hostpubkeys33, size_t n, uint32_t t,
+    const uint8_t* pmsgs1, const size_t* pmsg1_lens, size_t n_pmsgs1,
+    uint8_t* cstate_out, size_t cstate_len,
+    uint8_t* cmsg1_out, size_t cmsg1_len,
+    ufsecp_chilldkg_fault* fault_out);
+
+/** coordinator_finalize(cstate, pmsgs2). cstate is CONSUMED. pmsgs2 holds
+ *  n_pmsgs2 signatures of 64 bytes. Outputs cmsg2 (64n), the threshold public
+ *  key, the pubshares (n * 33) and the recovery data. Variable-time.
+ *  @return UFSECP_OK; NULL_ARG; BUF_TOO_SMALL; BAD_INPUT
+ *          (LENGTH_DOES_NOT_MATCH_PARAMS, FAULTY_PARTICIPANT with the culprit,
+ *          INVALID_STATE). */
+UFSECP_API ufsecp_error_t ufsecp_chilldkg_coordinator_finalize(
+    ufsecp_ctx* ctx,
+    uint8_t* cstate, size_t cstate_len,
+    const uint8_t* pmsgs2, size_t n_pmsgs2,
+    uint8_t* cmsg2_out, size_t cmsg2_len,
+    uint8_t thresh_pk33_out[33],
+    uint8_t* pubshares33_out, size_t pubshares_len,
+    uint8_t* recovery_data_out, size_t recovery_data_len,
+    ufsecp_chilldkg_fault* fault_out);
+
+/** coordinator_investigate(pmsgs1, params). Variable-time. Writes n
+ *  investigation messages of UFSECP_CHILLDKG_CINV_LEN(n) bytes each,
+ *  concatenated (message i is for participant i).
+ *  @return as ufsecp_chilldkg_coordinator_step1. */
+UFSECP_API ufsecp_error_t ufsecp_chilldkg_coordinator_investigate(
+    ufsecp_ctx* ctx,
+    const uint8_t* hostpubkeys33, size_t n, uint32_t t,
+    const uint8_t* pmsgs1, const size_t* pmsg1_lens, size_t n_pmsgs1,
+    uint8_t* cinvs_out, size_t cinvs_len,
+    ufsecp_chilldkg_fault* fault_out);
+
+/** participant_recover(hostseckey, recovery_data). Recovers the secret share,
+ *  the threshold info (t, threshold public key, pubshares) and the session's
+ *  hostpubkeys; *n_out = n. pubshares33_out / hostpubkeys33_out must hold
+ *  n * 33 bytes (n <= 128). Constant-time in hostseckey32 and the share.
+ *  @return UFSECP_OK; NULL_ARG; BUF_TOO_SMALL; BAD_KEY (HOSTSECKEY);
+ *          BAD_INPUT (RECOVERY_DATA, FAULTY_PARTICIPANT_OR_COORDINATOR). */
+UFSECP_API ufsecp_error_t ufsecp_chilldkg_participant_recover(
+    ufsecp_ctx* ctx,
+    const uint8_t hostseckey32[32],
+    const uint8_t* recovery_data, size_t recovery_data_len,
+    uint8_t secshare32_out[32],
+    uint32_t* t_out,
+    uint8_t thresh_pk33_out[33],
+    uint8_t* pubshares33_out, size_t pubshares_len,
+    uint8_t* hostpubkeys33_out, size_t hostpubkeys_len,
+    size_t* n_out,
+    ufsecp_chilldkg_fault* fault_out);
+
+/** coordinator_recover(recovery_data). Variable-time. Outputs as
+ *  ufsecp_chilldkg_participant_recover without the secret share.
+ *  @return UFSECP_OK; NULL_ARG; BUF_TOO_SMALL; BAD_INPUT (RECOVERY_DATA). */
+UFSECP_API ufsecp_error_t ufsecp_chilldkg_coordinator_recover(
+    ufsecp_ctx* ctx,
+    const uint8_t* recovery_data, size_t recovery_data_len,
+    uint32_t* t_out,
+    uint8_t thresh_pk33_out[33],
+    uint8_t* pubshares33_out, size_t pubshares_len,
+    uint8_t* hostpubkeys33_out, size_t hostpubkeys_len,
+    size_t* n_out,
+    ufsecp_chilldkg_fault* fault_out);
+
+/** participant_recovery_ack_sign(hostseckey, recovery_data, params, aux_rand):
+ *  a 64-byte acknowledgment signature over the transcript in the recovery
+ *  data (not the certificate). Constant-time in hostseckey32 / aux_rand32.
+ *  @return UFSECP_OK; NULL_ARG; BAD_KEY; BAD_PUBKEY; BAD_INPUT
+ *          (RECOVERY_DATA, THRESHOLD_OR_COUNT, DUPLICATE_HOSTPUBKEY). */
+UFSECP_API ufsecp_error_t ufsecp_chilldkg_recovery_ack_sign(
+    ufsecp_ctx* ctx,
+    const uint8_t hostseckey32[32],
+    const uint8_t* recovery_data, size_t recovery_data_len,
+    const uint8_t* hostpubkeys33, size_t n, uint32_t t,
+    const uint8_t aux_rand32[32],
+    uint8_t ack_sig64_out[64],
+    ufsecp_chilldkg_fault* fault_out);
+
+/** participant_recovery_acks_verify(recovery_data, params, ack_sigs).
+ *  Variable-time. ack_sigs64 holds n_acks signatures of 64 bytes, in
+ *  hostpubkeys order.
+ *  @return UFSECP_OK if every acknowledgment is valid; UFSECP_ERR_VERIFY_FAIL
+ *          (INVALID_RECOVERY_ACK, participant_id = the first invalid one);
+ *          NULL_ARG; BAD_PUBKEY; BAD_INPUT (RECOVERY_DATA,
+ *          LENGTH_DOES_NOT_MATCH_PARAMS, THRESHOLD_OR_COUNT,
+ *          DUPLICATE_HOSTPUBKEY). */
+UFSECP_API ufsecp_error_t ufsecp_chilldkg_recovery_acks_verify(
+    ufsecp_ctx* ctx,
+    const uint8_t* recovery_data, size_t recovery_data_len,
+    const uint8_t* hostpubkeys33, size_t n, uint32_t t,
+    const uint8_t* ack_sigs64, size_t n_acks,
+    ufsecp_chilldkg_fault* fault_out);
+
 /* ===========================================================================
  * Adaptor signatures (Atomic swaps / DLCs)
  * =========================================================================== */
@@ -1351,6 +1889,54 @@ UFSECP_API ufsecp_error_t ufsecp_zk_dleq_verify(
     const uint8_t proof[UFSECP_ZK_DLEQ_PROOF_LEN],
     const uint8_t G33[33], const uint8_t H33[33],
     const uint8_t P33[33], const uint8_t Q33[33]);
+
+/* -- BIP-374 DLEQ proofs (spec-exact, "BIP0374/..." tags) -------------------
+ * Discrete Log Equality proofs as specified by BIP-374 (used by BIP-375
+ * silent-payment PSBTs). Wire-incompatible with ufsecp_zk_dleq_*: different
+ * tagged hashes and transcript. Proof = bytes(32, e) || bytes(32, s).
+ * Points are 33-byte compressed SEC1 encodings; the point at infinity has no
+ * 33-byte encoding, so any undecodable point (bad prefix, x >= p, x not on
+ * the curve) is rejected as UFSECP_ERR_BAD_PUBKEY.
+ * msg32 is OPTIONAL: pass NULL for "no message". NULL and 32 zero bytes are
+ * different inputs and produce different proofs. Built with SECP256K1_BUILD_ZK. */
+#define UFSECP_BIP374_DLEQ_PROOF_LEN   64  /**< 32 e + 32 s */
+
+/** BIP-374 GenerateProof(a, B, r, G, m): prove A = a*G and C = a*B share a.
+ *  Constant-time in secret_a and the derived nonce.
+ *  proof_out is zeroed first whenever it is non-NULL, so it holds 64 zero
+ *  bytes after EVERY failure.
+ *  @return UFSECP_OK on success;
+ *          UFSECP_ERR_NULL_ARG if ctx, secret_a, B33, aux_rand, G33 or
+ *            proof_out is NULL (msg32 may be NULL);
+ *          UFSECP_ERR_BAD_KEY if secret_a is zero or >= n;
+ *          UFSECP_ERR_BAD_PUBKEY if B33 or G33 does not decode to a point;
+ *          UFSECP_ERR_INTERNAL if the derived nonce is zero or the spec's
+ *            self-verification fails (negligible probability). */
+UFSECP_API ufsecp_error_t ufsecp_bip374_dleq_prove(
+    ufsecp_ctx* ctx,
+    const uint8_t secret_a[32],
+    const uint8_t B33[33],
+    const uint8_t aux_rand[32],
+    const uint8_t G33[33],
+    const uint8_t* msg32,
+    uint8_t proof_out[UFSECP_BIP374_DLEQ_PROOF_LEN]);
+
+/** BIP-374 VerifyProof(A, B, C, proof, G, m). Variable-time (public inputs).
+ *  @return UFSECP_OK if the proof is valid;
+ *          UFSECP_ERR_NULL_ARG if ctx, A33, B33, C33, proof or G33 is NULL
+ *            (msg32 may be NULL);
+ *          UFSECP_ERR_BAD_PUBKEY if A33, B33, C33 or G33 does not decode;
+ *          UFSECP_ERR_BAD_INPUT if e >= n or s >= n;
+ *          UFSECP_ERR_VERIFY_FAIL if R1 or R2 is infinity or the challenge
+ *            does not match. */
+UFSECP_API ufsecp_error_t ufsecp_bip374_dleq_verify(
+    ufsecp_ctx* ctx,
+    const uint8_t A33[33],
+    const uint8_t B33[33],
+    const uint8_t C33[33],
+    const uint8_t proof[UFSECP_BIP374_DLEQ_PROOF_LEN],
+    const uint8_t G33[33],
+    const uint8_t* msg32);
 
 /** Bulletproof range proof: prove commitment hides value in [0, 2^64).
  *  proof_len: in = buffer size, out = actual proof size. */

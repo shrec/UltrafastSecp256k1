@@ -1,6 +1,6 @@
 # Parser Boundary Audit
 
-**Last updated**: 2026-03-15 | **Version**: 4.7.0
+**Last updated**: 2026-03-15 | **Version**: 4.8.0
 
 This document maps every public C ABI entry point to its input parsing behavior: what gets validated, what gets rejected, and with which error code. Every `ufsecp_*` function that accepts external bytes is listed.
 
@@ -53,6 +53,7 @@ Rejects: `== 0` AND `>= n`. Error: `ERR_BAD_KEY`.
 | `ufsecp_ecdsa_adaptor_adapt` | `adaptor_secret[32]` |
 | `ufsecp_zk_knowledge_prove` | `secret[32]` |
 | `ufsecp_zk_dleq_prove` | `secret[32]` |
+| `ufsecp_bip374_dleq_prove` | `secret_a[32]` |
 | `ufsecp_coin_wif_encode` | `privkey[32]` |
 | `ufsecp_btc_message_sign` | `privkey[32]` |
 | `ufsecp_silent_payment_address` | `scan_privkey[32]`, `spend_privkey[32]` |
@@ -85,6 +86,8 @@ Rejects: bad prefix (not 0x02/0x03), x >= p, not on curve, infinity. Error: `ERR
 | `ufsecp_eth_address` / `_checksummed` | `pubkey33[33]` |
 | `ufsecp_silent_payment_create_output` | `scan_pubkey33`, `spend_pubkey33` |
 | `ufsecp_silent_payment_scan` | `input_pubkeys33[i*33]` (each) |
+| `ufsecp_bip445_*` (BIP-445, DRAFT spec) | `thresh_pk33`, each `pubshares33[i*33]` (`ERR_BAD_PUBKEY` with the spec message); each pubnonce half (`pubnonces[i*66]`, `aggothernonce66`) is decoded the same way but an undecodable one is an InvalidContributionError (`ERR_BAD_INPUT` + culprit); each `aggnonce` half additionally accepts 33 zero bytes as the point at infinity (spec `cbytes_ext`). `secshare32` is parsed with `scalar_parse_strict_nonzero` inside the engine (`ERR_BAD_KEY`, spec message), tweaks / psigs strictly (`< n`) |
+| `ufsecp_chilldkg_*` (ChillDKG, DRAFT spec) | each `hostpubkeys33[i*33]` (`ERR_BAD_PUBKEY`, InvalidHostPubkeyError with the index; infinity rejected); VSS commitments, `coms_to_secrets`, summed commitments, partial pubshares and the recovery data's `sum_coms` accept 33 zero bytes as infinity (spec `from_bytes_compressed_with_infinity`), anything else strict -- an undecodable one is FaultyParticipantError (participant messages, with the culprit) or FaultyCoordinatorError (coordinator messages) or RecoveryDataError; pubnonces are decoded strictly only where the spec uses them (ECDH: FaultyParticipantOrCoordinatorError with the sender). Every encrypted share is parsed strictly `< n`. `hostseckey32` is parsed with `parse_bytes_strict_nonzero` (`ERR_BAD_KEY`). Every message length is checked against (t, n) before parsing (LengthDoesNotMatchParamsError); the recovery data's 4-byte `t` is range-checked in 64-bit arithmetic, never truncated |
 
 Uncompressed (65B): Only via `ufsecp_pubkey_parse(65)` -- prefix 0x04, x < p, y < p, y^2 == x^3+7, not infinity.
 
@@ -99,6 +102,7 @@ Rejects: x >= p. Error: `ERR_BAD_PUBKEY`.
 | `ufsecp_schnorr_verify` | `pubkey_x[32]` |
 | `ufsecp_schnorr_batch_verify` | each `pubkey_x` |
 | `ufsecp_schnorr_batch_identify_invalid` | each `pubkey_x` |
+| `ufsecp_schnorr_halfagg_verify` | each 32-byte pubkey in `pm_aggd` (also rejects x not on the curve) |
 | `ufsecp_schnorr_adaptor_verify` | `pubkey_x[32]` |
 | `ufsecp_musig2_key_agg` | `pubkeys[n*32]` (x-only) |
 | `ufsecp_taproot_output_key` | `internal_key_x[32]` |
@@ -141,6 +145,7 @@ Validates: r (bytes 0-31) as field element (reject >= p), s (bytes 32-63) as sca
 | `ufsecp_schnorr_verify` | `sig64[64]` |
 | `ufsecp_schnorr_batch_verify` | each 64-byte sig |
 | `ufsecp_schnorr_batch_identify_invalid` | each 64-byte sig |
+| `ufsecp_schnorr_halfagg_verify` | `aggsig`: each 32-byte `r_i` (reject >= p or not on the curve) and the final `s` (reject >= n). Aggregate / inc_aggregate do not parse `r`/`s` strictly (DRAFT-spec semantics); a bad length is `ERR_BAD_SIG` |
 | `ufsecp_schnorr_adaptor_extract` | `sig64[64]` |
 
 ---

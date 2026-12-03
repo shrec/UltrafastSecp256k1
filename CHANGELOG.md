@@ -7,6 +7,140 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.8.0] - 2026-12-03
+
+### Added
+- **ChillDKG distributed key generation for FROST (DRAFT spec).** Implements
+  "ChillDKG: Distributed Key Generation for FROST" (`Requires: 445`). The
+  specification is a **DRAFT**; this follows Version 0.3.0-dev, with the
+  reference implementation and vectors of BlockstreamResearch/bip-frost-dkg at
+  commit `6d02583c7c251125f88552915b70380816a6e6e6`, and may change with the
+  spec.
+  - C++: `secp256k1::chilldkg` in `secp256k1/chilldkg.hpp`:
+    - `HostpubkeyGen`, `ParamsHash`;
+    - `ParticipantStep1` / `ParticipantStep2` / `ParticipantFinalize` /
+      `ParticipantInvestigate`;
+    - `CoordinatorStep1` / `CoordinatorFinalize` / `CoordinatorInvestigate`;
+    - `ParticipantRecover`, `CoordinatorRecover`;
+    - `RecoveryAckSign`, `RecoveryAcksVerify`.
+
+    All layers the protocol needs are included: VSS commitments and share
+    verification, SimplPedPop (proofs of possession), EncPedPop (ECDH pads),
+    the CertEq certificate and the spec's message and recovery-data
+    serializations. Inputs are byte encodings only (no `Point` objects).
+    Errors carry the reference's exception kind, culprit and message.
+  - C ABI (13 functions): `ufsecp_chilldkg_hostpubkey_gen`, `_params_hash`,
+    `_participant_step1`, `_participant_step2`, `_participant_finalize`,
+    `_participant_investigate`, `_coordinator_step1`, `_coordinator_finalize`,
+    `_coordinator_investigate`, `_participant_recover`, `_coordinator_recover`,
+    `_recovery_ack_sign`, `_recovery_acks_verify`.
+    - Constants and length macros: `UFSECP_CHILLDKG_*`; the culprit is
+      reported through `ufsecp_chilldkg_fault`.
+    - States are opaque single-use blobs, zeroed in the caller's buffer on
+      every path of the consuming call. Outputs are zeroed on every failure.
+  - The output (threshold public key, pubshares, secret share, 0-based ids)
+    feeds `secp256k1::bip445` / `ufsecp_bip445_*` directly.
+  - Constant-time in the host secret key, the session randomness, the VSS
+    coefficients, the shares, the ECDH pads and the secret states; every
+    secret copy is erased on every return path. The coordinator side and all
+    verification are variable-time (public inputs).
+  - Guarded by `chilldkg_vectors`. It runs every case of the 12 reference
+    vector files through both APIs, plus negative fixtures and a ChillDKG
+    (n=3, t=2) -> BIP-445 signing by every 2-subset -> `schnorr_verify`
+    end-to-end run. Built with `SECP256K1_BUILD_FROST`.
+- **BIP-445 FROST signing for BIP340 (DRAFT spec).** Implements BIP 445 "FROST
+  Signing Protocol for BIP340 Signatures", which ChillDKG requires. The
+  specification is a **DRAFT**; this follows Version 0.12.1, with the reference
+  implementation and vectors at commit
+  `ba299badfbe647e670686de75578dd501a627028`, and may change with the spec.
+  - C++: `secp256k1::bip445` in `secp256k1/bip445.hpp`:
+    - `ValidateThresholdInfo`;
+    - `TweakCtxInit` / `ApplyTweak` (plain and x-only) /
+      `ThreshPubkeyAndTweak` / `GetXonlyPk` / `GetPlainPk`;
+    - `NonceGen`, `NonceAgg`;
+    - `ValidateSessionParams` / `GetSessionValues`;
+    - `Sign`, `DeterministicSign`, `PartialSigVerify`, `PartialSigAgg`.
+
+    Inputs are byte encodings only (no `Point` objects). Errors carry the
+    spec's exact message or the InvalidContributionError culprit.
+  - C ABI (8 functions): `ufsecp_bip445_validate_threshold_info`,
+    `_thresh_pubkey_and_tweak`, `_nonce_gen`, `_nonce_agg`, `_sign`,
+    `_deterministic_sign`, `_partial_sig_verify`, `_partial_sig_agg`.
+    - Constants: `UFSECP_BIP445_*`.
+    - The context error message is the spec message; culprits are reported
+      through `blame_out` / `culprit_out`.
+    - Outputs are zeroed on every failure.
+  - Separate from the existing `frost_*` / `ufsecp_frost_*` API, which is
+    unchanged. Measured against the vectors, that API conforms only in its
+    Lagrange coefficient, which is reused (see `docs/AUDIT_CHANGELOG.md`).
+  - Constant-time in secshare, secnonce and the nonce-derivation inputs. Sign
+    consumes (zeroes) the secnonce on every path, so a reuse fails.
+    Verification and aggregation are variable-time (public inputs).
+  - Guarded by `bip445_vectors`. It runs every case of the 7 reference vector
+    files through both APIs, plus negative fixtures and trusted-dealer ->
+    sign -> `schnorr_verify` end-to-end. Built with `SECP256K1_BUILD_FROST`.
+- **Half-aggregation of BIP-340 Schnorr signatures (DRAFT spec).** Implements
+  "Half-Aggregation of BIP 340 Signatures" from
+  BlockstreamResearch/cross-input-aggregation. The specification is a
+  **DRAFT**; this follows commit `e44d77807fd9c2ed0f5c3cfb327a692a48056380` and
+  may change with the spec.
+  - C++: `secp256k1::halfagg::Aggregate`, `IncAggregate`, `VerifyAggregate` /
+    `VerifyAggregateEx` in `secp256k1/halfagg.hpp`. Inputs are byte encodings
+    only (no `Point` objects).
+  - C ABI: `ufsecp_schnorr_halfagg_aggregate`,
+    `ufsecp_schnorr_halfagg_inc_aggregate` and `ufsecp_schnorr_halfagg_verify`,
+    with `UFSECP_HALFAGG_MAX_SIGS` (65535), `UFSECP_HALFAGG_PMS_ENTRY_LEN` (128)
+    and `UFSECP_HALFAGG_PM_ENTRY_LEN` (64). The C ABI takes explicit counts and
+    buffer lengths and zeroes the output on every failure.
+  - Aggregate `r_0 || ... || r_{n-1} || s`, randomizers from the
+    `HalfAgg/randomizer` tagged hash with `z_0 = 1`. VerifyAggregate is one
+    multi-scalar multiplication through `secp256k1::msm()`.
+  - Aggregation does not verify the input signatures; that is spec
+    semantics. Verify each signature first if per-signature validity matters.
+  - Variable-time: every input is public. Built with the existing
+    `SECP256K1_BUILD_PIPPENGER` option, which carries `msm()`.
+  - Guarded by `schnorr_halfagg_vectors`. It runs every vector and assertion of
+    `hacspec-halfagg/tests/tests.rs` through both APIs, plus negative fixtures
+    and seeded property checks.
+- **BIP-374 DLEQ proofs (spec-exact).** This is the DLEQ used by BIP-375
+  silent-payment PSBTs.
+  - C++: `secp256k1::bip374::GenerateProof(a, B, r, G, m)` and
+    `VerifyProof(A, B, C, proof, G, m)` in `secp256k1/bip374.hpp`.
+  - C ABI: `ufsecp_bip374_dleq_prove` / `ufsecp_bip374_dleq_verify`, with
+    `UFSECP_BIP374_DLEQ_PROOF_LEN` (64). `msg32` is nullable: NULL means "no
+    message", which differs from 32 zero bytes.
+  - Uses the `BIP0374/aux`, `BIP0374/nonce` and `BIP0374/challenge` tagged
+    hashes. G may be any point, not only the generator.
+  - Generation is constant-time in `a` and the nonce:
+    - `a` is parsed strictly (0 and >= n are rejected);
+    - point multiplications go through `ct::generator_mul` / `ct::scalar_mul`;
+    - `s = k + e*a` uses CT scalar ops;
+    - secrets are erased on every return path.
+  - `proof_out` is zeroed on every C ABI failure. Verification is
+    variable-time; its inputs are public.
+  - Built with the existing `SECP256K1_BUILD_ZK` option.
+  - Separate from, and not wire-compatible with, `zk::dleq_*` /
+    `ufsecp_zk_dleq_*`, which are unchanged.
+  - Guarded by `bip374_dleq_vectors`. It runs every row of the official
+    generate/verify CSV vectors through both APIs, plus fail-closed negatives.
+
+### Fixed
+- **Metal: the constant-time signers reject a zero private key.**
+  - `ct_ecdsa_sign_metal`, `ct_ecdsa_sign_recoverable_metal` and
+    `ct_schnorr_sign_metal` now treat d == 0, a zero nonce, r == 0 (R.x == 0)
+    and s == 0 as CT masks in one final verdict. They return failure with
+    zeroed outputs and erase secret temporaries on every path.
+  - The `extended.h` batch kernels `ecdsa_sign_kernel` / `schnorr_sign_kernel`
+    zero a failed slot's signature.
+  - Guarded by `regression_gpu_ct_signer_zero_key`.
+- **GPU: opaque ECDSA rows and columns load r and s like the CPU.**
+  - The CUDA, OpenCL and Metal `ufsecp_gpu_ecdsa_verify_opaque_rows` /
+    `ufsecp_gpu_ecdsa_verify_lbtc_columns` kernels used to reject a raw opaque
+    scalar >= n. The CPU and libsecp256k1 accept such a row, for example
+    r = x(R) with x(R) in [n, p).
+  - They now reduce the scalar mod n once and reject zero after the reduction.
+  - Guarded by `gpu_ecdsa_verify_rx_above_order` (GRX-2).
+
 ## [4.7.0] - 2026-11-30
 
 A feature release with faster verification and new CPU and GPU paths. The C ABI

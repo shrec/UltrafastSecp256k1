@@ -2,7 +2,7 @@
 
 **Generated:** 2026-04-06
 **Scope:** All `UFSECP_API` exported functions + internal library capabilities
-**Total API functions:** 210
+**Total API functions:** 236
 
 ## Legend
 
@@ -240,7 +240,7 @@
 
 ---
 
-## 14. Batch Verification (4 functions)
+## 14. Batch Verification (7 functions)
 
 | Function | Unit Test | Fuzz | Adversarial | Differential | CT Path | GPU | Ext. Vectors | Zeroization |
 |----------|-----------|------|-------------|--------------|---------|-----|-------------|-------------|
@@ -248,8 +248,11 @@
 | `ufsecp_ecdsa_batch_verify` | Y | - | Y | - | N/A | Y (CUDA) | - | N/A |
 | `ufsecp_schnorr_batch_identify_invalid` | Y | - | Y | - | N/A | Y (CUDA) | - | N/A |
 | `ufsecp_ecdsa_batch_identify_invalid` | Y | - | Y | - | N/A | Y (CUDA) | - | N/A |
+| `ufsecp_schnorr_halfagg_aggregate` | Y | - | Y | - | N/A (public) | - | Y (halfagg tests.rs, DRAFT) | N/A |
+| `ufsecp_schnorr_halfagg_inc_aggregate` | Y | - | Y | - | N/A (public) | - | Y (halfagg tests.rs, DRAFT) | N/A |
+| `ufsecp_schnorr_halfagg_verify` | Y | - | Y | - | N/A (public) | - | Y (halfagg tests.rs, DRAFT) | N/A |
 
-**Test files:** `audit/test_adversarial_protocol.cpp`, `audit/test_batch_randomness.cpp`
+**Test files:** `audit/test_adversarial_protocol.cpp`, `audit/test_batch_randomness.cpp`, `audit/test_schnorr_halfagg_vectors.cpp` (half-aggregation, DRAFT spec @e44d7780: every tests.rs vector and assertion via C++ and C ABI; CPU only, no GPU path)
 **GPU:** CUDA batch verify kernels (`src/cuda/include/batch_verify.cuh`) -- parallel per-thread verification
 
 ### 14a. BCH 2019 Schnorr verification (3 functions, not BIP-340)
@@ -319,6 +322,41 @@
 - KAT: `audit/test_frost_kat.cpp`
 - CT sidechannel: `audit/test_ct_sidechannel.cpp` (FROST timing)
 
+### 17a. BIP-445 FROST Signing for BIP340, DRAFT spec (8 functions)
+
+| Function | Unit Test | Fuzz | Adversarial | Differential | CT Path | GPU | Ext. Vectors | Zeroization |
+|----------|-----------|------|-------------|--------------|---------|-----|-------------|-------------|
+| `ufsecp_bip445_validate_threshold_info` | Y | - | Y | - | N/A (public) | - | Y (BIP-445 threshold_info) | N/A |
+| `ufsecp_bip445_thresh_pubkey_and_tweak` | Y | - | Y | - | N/A (public) | - | Y (BIP-445 tweak) | N/A |
+| `ufsecp_bip445_nonce_gen` | Y | - | Y | - | Y (CT) | - | Y (BIP-445 nonce_gen) | Y |
+| `ufsecp_bip445_nonce_agg` | Y | - | Y (culprit) | - | N/A (public) | - | Y (BIP-445 nonce_agg) | N/A |
+| `ufsecp_bip445_sign` | Y | - | Y (reuse, culprit) | - | Y (CT) | - | Y (BIP-445 sign_verify, tweak) | Y (secnonce consumed) |
+| `ufsecp_bip445_deterministic_sign` | Y | - | Y (culprit) | - | Y (CT) | - | Y (BIP-445 det_sign) | Y |
+| `ufsecp_bip445_partial_sig_verify` | Y | - | Y (tampered psig) | - | N/A (public) | - | Y (BIP-445 sign_verify) | N/A |
+| `ufsecp_bip445_partial_sig_agg` | Y | - | Y (culprit) | - | N/A (public) | - | Y (BIP-445 sig_agg) | N/A |
+
+**Test files:** `audit/test_bip445_vectors.cpp` (module `bip445_vectors`: every case of the 7 reference vector files @ba299bad through C++ and C ABI, negative fixtures, trusted-dealer end-to-end; CPU only, no GPU path)
+
+### 17b. ChillDKG Distributed Key Generation for FROST, DRAFT spec (13 functions)
+
+| Function | Unit Test | Fuzz | Adversarial | Differential | CT Path | GPU | Ext. Vectors | Zeroization |
+|----------|-----------|------|-------------|--------------|---------|-----|-------------|-------------|
+| `ufsecp_chilldkg_hostpubkey_gen` | Y | - | Y | - | Y (CT) | - | Y (ChillDKG hostpubkey_gen) | Y |
+| `ufsecp_chilldkg_params_hash` | Y | - | Y | - | N/A (public) | - | Y (ChillDKG params_hash) | N/A |
+| `ufsecp_chilldkg_participant_step1` | Y | - | Y | - | Y (CT) | - | Y (ChillDKG participant_step1) | Y |
+| `ufsecp_chilldkg_participant_step2` | Y | - | Y (culprit, reuse) | - | Y (CT) | - | Y (ChillDKG participant_step2) | Y (state1 consumed) |
+| `ufsecp_chilldkg_participant_finalize` | Y | - | Y (tampered cert, reuse) | - | Y (CT) | - | Y (ChillDKG participant_finalize) | Y (state2 consumed) |
+| `ufsecp_chilldkg_participant_investigate` | Y | - | Y (tampered share -> culprit) | - | Y (CT) | - | Y (ChillDKG participant_investigate) | Y (invdata consumed) |
+| `ufsecp_chilldkg_coordinator_step1` | Y | - | Y (culprit) | - | N/A (public) | - | Y (ChillDKG coordinator_step1) | N/A |
+| `ufsecp_chilldkg_coordinator_finalize` | Y | - | Y (culprit, reuse) | - | N/A (public) | - | Y (ChillDKG coordinator_finalize) | N/A |
+| `ufsecp_chilldkg_coordinator_investigate` | Y | - | Y | - | N/A (public) | - | Y (ChillDKG coordinator_investigate) | N/A |
+| `ufsecp_chilldkg_participant_recover` | Y | - | Y | - | Y (CT) | - | Y (ChillDKG recover) | Y |
+| `ufsecp_chilldkg_coordinator_recover` | Y | - | Y | - | N/A (public) | - | Y (ChillDKG recover) | N/A |
+| `ufsecp_chilldkg_recovery_ack_sign` | Y | - | Y | - | Y (CT) | - | Y (ChillDKG recovery_ack_sign) | Y |
+| `ufsecp_chilldkg_recovery_acks_verify` | Y | - | Y (culprit) | - | N/A (public) | - | Y (ChillDKG recovery_acks_verify) | N/A |
+
+**Test files:** `audit/test_chilldkg_vectors.cpp` (module `chilldkg_vectors`: every case of the 12 reference vector files @6d02583c through C++ and C ABI, negative fixtures, ChillDKG -> BIP-445 -> `schnorr_verify` end-to-end; CPU only, no GPU path)
+
 ---
 
 ## 18. Adaptor Signatures (8 functions)
@@ -360,7 +398,7 @@
 
 ---
 
-## 20. Zero-Knowledge Proofs (6 functions)
+## 20. Zero-Knowledge Proofs (8 functions)
 
 | Function | Unit Test | Fuzz | Adversarial | Differential | CT Path | GPU | Ext. Vectors | Zeroization |
 |----------|-----------|------|-------------|--------------|---------|-----|-------------|-------------|
@@ -368,10 +406,12 @@
 | `ufsecp_zk_knowledge_verify` | Y | - | Y | - | N/A (public) | Y | - | N/A |
 | `ufsecp_zk_dleq_prove` | Y | - | Y | - | Y | Y | - | Y |
 | `ufsecp_zk_dleq_verify` | Y | - | Y | - | N/A | Y | - | N/A |
+| `ufsecp_bip374_dleq_prove` | Y | - | Y | - | Y | - | Y (BIP-374 CSV) | Y |
+| `ufsecp_bip374_dleq_verify` | Y | - | Y | - | N/A (public) | - | Y (BIP-374 CSV) | N/A |
 | `ufsecp_zk_range_prove` | Y | - | - | - | Y | Y | - | Y |
 | `ufsecp_zk_range_verify` | Y | - | - | - | N/A | Y | - | N/A |
 
-**Test files:** `audit/test_ffi_round_trip.cpp`, `audit/test_adversarial_protocol.cpp`
+**Test files:** `audit/test_ffi_round_trip.cpp`, `audit/test_adversarial_protocol.cpp`, `audit/test_bip374_dleq_vectors.cpp` (BIP-374: all official CSV rows via C++ and C ABI; CPU only, no GPU path)
 **GPU:** CUDA (`src/cuda/include/zk.cuh`), OpenCL (`src/opencl/kernels/secp256k1_zk.cl`, `secp256k1_ct_zk.cl`), Metal (`src/metal/shaders/secp256k1_zk.h`, `secp256k1_ct_zk.h`)
 **Bulletproof generator table:** CUDA (`bp_gen_table.cuh`), OpenCL (`secp256k1_bp_gen_table.cl`), Metal (`secp256k1_bp_gen_table.h`)
 

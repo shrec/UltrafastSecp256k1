@@ -366,10 +366,40 @@ int test_regression_audit_source_root_cwd_independence_run() {
 
     // Move to a directory genuinely unrelated to the repo — matches Codex's
     // exact repro: freshly built binary, `cd /tmp && ./unified_audit_runner`.
+    // temp_directory_path() follows TMPDIR, and a sandboxed runner may point
+    // TMPDIR inside a checkout (2026-12-02: a sandboxed host-validation stage
+    // failed [1] twice; TMPDIR=<repo>/out/... reproduces it). From there the old
+    // CWD-only walk-up legitimately reaches the tree, so [1] failed for a
+    // reason it does not test. Take the first candidate base with no source
+    // tree (src/cpu/src/ct_sign.cpp) among its ancestors.
     std::error_code ec;
-    std::filesystem::path unrelated =
-        std::filesystem::temp_directory_path(ec) / "ufsecp_cwd_independence_probe";
-    if (ec) unrelated = std::filesystem::path("/tmp/ufsecp_cwd_independence_probe");
+    std::filesystem::path unrelated;
+    {
+        std::vector<std::filesystem::path> bases;
+        std::filesystem::path const tmp = std::filesystem::temp_directory_path(ec);
+        if (!ec) bases.push_back(tmp);
+#ifndef _WIN32
+        bases.emplace_back("/tmp");
+        bases.emplace_back("/var/tmp");
+#endif
+        for (auto const& base : bases) {
+            std::error_code walk_ec;
+            bool inside_tree = false;
+            for (auto p = std::filesystem::absolute(base, walk_ec); !walk_ec; p = p.parent_path()) {
+                if (std::filesystem::exists(p / "src/cpu/src/ct_sign.cpp", walk_ec)) {
+                    inside_tree = true;
+                    break;
+                }
+                if (p == p.parent_path()) break;
+            }
+            if (!inside_tree) {
+                unrelated = base / "ufsecp_cwd_independence_probe";
+                break;
+            }
+        }
+    }
+    if (unrelated.empty()) unrelated = std::filesystem::path("/tmp/ufsecp_cwd_independence_probe");
+    ec.clear();
     std::filesystem::create_directories(unrelated, ec);
     std::filesystem::current_path(unrelated, ec);
     CHECK(!ec, "test harness can chdir to a repo-unrelated probe directory");

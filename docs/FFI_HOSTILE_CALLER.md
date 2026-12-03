@@ -1,6 +1,250 @@
 # FFI Hostile-Caller Coverage
 
-**Last updated**: 2026-11-02 | **Version**: 4.7.0
+**Last updated**: 2026-12-02 | **Version**: 4.8.0
+
+### 2026-12-02 - `ufsecp_chilldkg_*` (ChillDKG, DRAFT spec) hostile-caller contract (paired with `include/ufsecp/ufsecp.h`)
+
+Thirteen new stable functions implement "ChillDKG: Distributed Key Generation
+for FROST" (DRAFT, Version 0.3.0-dev, reference implementation and vectors of
+BlockstreamResearch/bip-frost-dkg at upstream commit
+`6d02583c7c251125f88552915b70380816a6e6e6`); C ABI unit
+`src/cpu/src/impl/ufsecp_chilldkg.cpp`, engine `src/cpu/src/chilldkg.cpp`.
+
+- **Order of checks.** Each wrapper checks only NULL pointers, list counts and
+  output capacities, copies the inputs and calls `secp256k1::chilldkg`, which
+  runs the reference's checks in the reference's order (the host key before
+  the session parameters in participant_step1 / step2 / recovery_ack_sign;
+  the recovery data before the host key in participant_recover).
+- **Zeroed outputs.** Every output buffer (`hostpubkey33_out`,
+  `params_hash32_out`, `state1_out`, `pmsg1_out`, `state2_out`, `pmsg2_out`,
+  `invdata_out`, `secshare32_out`, `thresh_pk33_out`, `pubshares33_out`,
+  `recovery_data_out`, `cstate_out`, `cmsg1_out`, `cmsg2_out`, `cinvs_out`,
+  `hostpubkeys33_out`, `ack_sig64_out`, `*t_out`, `*n_out`) is zeroed first
+  whenever it is non-NULL (over its full stated length), including when `ctx`
+  is NULL, so it holds zeros after every failure. `fault_out` is set to
+  `UFSECP_CHILLDKG_FAULT_NONE` / 0 / 0 on entry.
+- **Single-use states.** participant_step2 consumes `state1`,
+  participant_finalize `state2`, participant_investigate `invdata`,
+  coordinator_finalize `cstate`: the caller's buffer is copied into an erasing
+  holder and zeroed on EVERY return path, including NULL-argument rejects. A
+  second call with the same buffer -> `UFSECP_ERR_BAD_INPUT`,
+  `UFSECP_CHILLDKG_FAULT_INVALID_STATE` ("ChillDKG state is invalid or was
+  already used"). A malformed or forged state (wrong magic, `t` / `n` / id out
+  of range, length mismatch, undecodable point) is rejected the same way.
+- **Oversized state lengths.** A declared state length above the largest
+  valid state (`UFSECP_CHILLDKG_STATE1_LEN(128)`,
+  `UFSECP_CHILLDKG_STATE2_LEN(128, 128)`, `UFSECP_CHILLDKG_INVDATA_LEN(128)`,
+  `UFSECP_CHILLDKG_CSTATE_LEN(128, 128)`) is rejected before anything is
+  allocated for it: the buffer is zeroed (over the declared length) and the
+  call returns `UFSECP_ERR_BAD_INPUT` / `UFSECP_CHILLDKG_FAULT_INVALID_STATE`
+  ("ChillDKG state length exceeds the largest valid state"); this check
+  precedes the capacity check. The NULL checks, this check and the copy all
+  run inside the wrapper's `try`: an allocation failure while copying the
+  state zeroes the caller's buffer as the exception unwinds and returns
+  `UFSECP_ERR_INTERNAL`.
+- **Capacities.** Each output length must be at least the matching
+  `UFSECP_CHILLDKG_*_LEN` macro, otherwise `UFSECP_ERR_BUF_TOO_SMALL`. For the
+  state-consuming functions this is checked from the state's public (t, n)
+  header BEFORE the state is consumed, so a too-small buffer leaves the state
+  usable.
+- **NULL arguments.** A NULL `ctx`, required input or required output ->
+  `UFSECP_ERR_NULL_ARG`. A NULL data pointer with a nonzero count / length ->
+  NULL_ARG (`hostpubkeys33`/`n`, `pmsgs1`+`pmsg1_lens`/`n_pmsgs1`,
+  `pmsgs2`/`n_pmsgs2`, `ack_sigs64`/`n_acks`, `cmsg1`/`cmsg2`/`cinv` and
+  `recovery_data` with their lengths). `invdata_out` is optional (NULL = not
+  wanted).
+- **Hostile counts.** `n` and the message counts are `size_t`. A count above
+  128 fails the spec's count / length check whatever the data is, so at most
+  129 entries are read and no larger buffer is ever touched; a message whose
+  length does not match the spec length is never read. A sum of message
+  lengths that overflows `size_t` -> `UFSECP_ERR_BAD_INPUT`.
+- **Error codes.** A spec exception sets `ufsecp_last_error_msg()` to the
+  reference message (or the exception class name where the reference has
+  none) and `fault_out->kind` to the exception:
+  - HOSTSECKEY -> `UFSECP_ERR_BAD_KEY` (host key zero / >= n, or not in
+    hostpubkeys, or not the key used in step1);
+  - INVALID_HOSTPUBKEY -> `UFSECP_ERR_BAD_PUBKEY` (`participant_id` = index);
+  - INVALID_RECOVERY_ACK -> `UFSECP_ERR_VERIFY_FAIL` (`participant_id`);
+  - INTERNAL -> `UFSECP_ERR_INTERNAL` (negligible-probability events, and
+    participant_investigate when every input is consistent; a degenerate
+    signature from the CT signers -- zero s or all-zero R for the CertEq
+    signature in participant_step2 and the recovery acknowledgment in
+    recovery_ack_sign, zero s for the step1 proof of possession -- is an
+    internal error with `pmsg2_out` / `ack_sig64_out` zeroed; unreachable with
+    honest inputs);
+  - every other kind -> `UFSECP_ERR_BAD_INPUT`: DUPLICATE_HOSTPUBKEY
+    (`participant_id`, `participant_id2`), THRESHOLD_OR_COUNT, RANDOMNESS,
+    LENGTH_DOES_NOT_MATCH_PARAMS, FAULTY_PARTICIPANT (`participant_id`),
+    FAULTY_PARTICIPANT_OR_COORDINATOR (`participant_id`), FAULTY_COORDINATOR,
+    UNKNOWN_FAULTY_PARTICIPANT_OR_COORDINATOR, RECOVERY_DATA, INVALID_STATE.
+- **Per function.** hostpubkey_gen: OK / NULL_ARG / BAD_KEY. params_hash: OK /
+  NULL_ARG / BAD_PUBKEY / BAD_INPUT. participant_step1: OK / NULL_ARG /
+  BUF_TOO_SMALL / BAD_KEY / BAD_PUBKEY / BAD_INPUT / INTERNAL (degenerate
+  proof of possession). participant_step2: OK /
+  NULL_ARG / BUF_TOO_SMALL / BAD_KEY / BAD_INPUT (invdata written only for
+  UNKNOWN_FAULTY...) / INTERNAL (degenerate CertEq signature).
+  participant_finalize: OK / NULL_ARG / BUF_TOO_SMALL /
+  BAD_INPUT. participant_investigate: never OK (BAD_INPUT with the verdict,
+  NULL_ARG, INTERNAL). coordinator_step1 / coordinator_investigate: OK /
+  NULL_ARG / BUF_TOO_SMALL / BAD_PUBKEY / BAD_INPUT. coordinator_finalize: OK /
+  NULL_ARG / BUF_TOO_SMALL / BAD_INPUT. participant_recover: OK / NULL_ARG /
+  BUF_TOO_SMALL / BAD_KEY / BAD_INPUT. coordinator_recover: OK / NULL_ARG /
+  BUF_TOO_SMALL / BAD_INPUT. recovery_ack_sign: OK / NULL_ARG / BAD_KEY /
+  BAD_PUBKEY / BAD_INPUT / INTERNAL (degenerate acknowledgment signature).
+  recovery_acks_verify: OK / NULL_ARG / BAD_PUBKEY /
+  BAD_INPUT / VERIFY_FAIL. Any function may also return INTERNAL on an
+  allocation failure (outputs zeroed, a consumed state buffer zeroed).
+- **Evidence.** `audit/test_chilldkg_vectors.cpp` [N4]-[N7] and [N9] (reuse, NULL,
+  BUF_TOO_SMALL before consumption, zeroed outputs, n = SIZE_MAX/2, SIZE_MAX/2 messages,
+  forged state header, oversized state length for each of the four consuming
+  functions, NULL ctx with an oversized invdata) and every error vector through the ABI.
+
+### 2026-12-02 - `ufsecp_bip445_*` (BIP-445 FROST signing, DRAFT spec) hostile-caller contract (paired with `include/ufsecp/ufsecp.h`)
+
+Eight new stable functions implement BIP-445 "FROST Signing Protocol for BIP340
+Signatures" (DRAFT, Version 0.12.1, reference implementation and vectors at
+upstream commit `ba299badfbe647e670686de75578dd501a627028`); C ABI unit
+`src/cpu/src/impl/ufsecp_bip445.cpp`, engine `src/cpu/src/bip445.cpp`. They are
+separate from `ufsecp_frost_*`, which is unchanged.
+
+- **Order of checks.** Each wrapper checks only NULL pointers and list counts,
+  then calls `secp256k1::bip445`. That function runs the spec's checks in the
+  reference's order, so the first failing spec condition is the one reported.
+  No secret is parsed at the ABI gate ahead of a session check.
+- **Zeroed outputs.** Every output buffer (`secnonce_out`, `pubnonce_out`,
+  `aggnonce_out`, `psig32_out`, `sig64_out`, `tweaked_pk33_out`,
+  `tweaked_xonly32_out`) is zeroed first whenever it is non-NULL, including when
+  `ctx` is NULL. It therefore holds zeros after every failure. The optional
+  `blame_out` / `culprit_out` are set to `UFSECP_BIP445_BLAME_NONE` / 0 on entry.
+- **Secnonce (sign).** `ufsecp_bip445_sign` copies the 64-byte secnonce into
+  an erasing holder and zeroes the caller's buffer before any other check. Even
+  a NULL-argument reject consumes it. A second call with the same buffer fails
+  with `UFSECP_ERR_BAD_INPUT` and "The first half of secnonce is out of range.".
+- **NULL arguments.** A NULL `ctx`, required pointer, or required output ->
+  `UFSECP_ERR_NULL_ARG`. A NULL data pointer with a nonzero count -> NULL_ARG:
+  this covers `ids`/`u`, `tweaks32`/`n_tweaks`, `is_xonly`/`n_is_xonly`,
+  `msg`/`msg_len`, `extra_in`/`extra_in_len`, `pubnonces`, `psigs`/`n_psigs`
+  and `pubshares33`/`n`. Optional inputs where a NULL pointer means "absent":
+  - nonce_gen: `secshare32`, `signer_id`, `pubshare33`, `thresh_pk_xonly32`,
+    `msg` (absent differs from empty), `extra_in`;
+  - sign, deterministic_sign and partial_sig_agg: `pubshares33`;
+  - deterministic_sign: `aggothernonce66` (must be NULL iff u = 1) and
+    `aux_rand32`.
+- **Counts.** A list count above 65536 -> `UFSECP_ERR_BAD_INPUT` before any
+  read. The spec bounds themselves (n <= 128, 1 <= t <= n, t <= u <= n) are
+  reported with their spec messages.
+- **extra_in length (nonce_gen).** `extra_in_len > 0xFFFFFFFF` ->
+  `UFSECP_ERR_BAD_INPUT` ("The extra_in input is too long."), checked before
+  `extra_in` is read or copied, with both outputs zeroed. The spec's 4-byte
+  length prefix cannot encode it, so it is never truncated.
+- **Error codes.**
+  - A spec ValueError -> `UFSECP_ERR_BAD_INPUT`, and `ufsecp_last_error_msg()`
+    returns the spec's exact message (for example "The ids list contains
+    duplicate elements.", "The id at index 1 must satisfy 0 <= id <= n - 1.").
+    Exceptions: an out-of-range secshare, or a secshare that does not match the
+    signer's pubshare, -> `UFSECP_ERR_BAD_KEY`. An undecodable `thresh_pk33` or
+    pubshare -> `UFSECP_ERR_BAD_PUBKEY`.
+  - A spec InvalidContributionError -> `UFSECP_ERR_BAD_INPUT` with the culprit
+    reported. `*blame_out = UFSECP_BIP445_BLAME_SIGNER` sets `*culprit_out` to
+    the position in the input list. `UFSECP_BIP445_BLAME_COORDINATOR` is the
+    spec's `signer_index = None`. The contribution kind is fixed per function:
+    - nonce_agg, partial_sig_verify: pubnonce;
+    - sign: aggnonce;
+    - deterministic_sign: aggothernonce;
+    - partial_sig_agg: psig.
+  - partial_sig_verify: only a well-formed but invalid partial signature ->
+    `UFSECP_ERR_VERIFY_FAIL`. This covers psig >= n and a failed equation.
+    An undecodable pubnonce -> `UFSECP_ERR_BAD_INPUT`, blamed on its position
+    (`UFSECP_BIP445_BLAME_SIGNER`). An undecodable pubshare ->
+    `UFSECP_ERR_BAD_PUBKEY`.
+  - A derived nonce of zero or a failed self-verification (negligible
+    probability) -> `UFSECP_ERR_INTERNAL`.
+- **Encodings.**
+  - Points are 33-byte compressed encodings. The prefix must be 02 or 03, x < p,
+    and x must be on the curve.
+  - An aggnonce half may be 33 zero bytes, which is the point at infinity and
+    valid per spec. A pubnonce half or an aggothernonce half may not.
+  - Tweaks and psigs must be < n.
+  - `is_xonly[i] != 0` marks an x-only tweak.
+- **Tests.** `audit/test_bip445_vectors.cpp` (module `bip445_vectors`) runs
+  every case of the 7 reference vector files through the ABI. It also runs the
+  NULL / zero-output / reuse / culprit fixtures listed in
+  `docs/EXPLOIT_TEST_CATALOG.md` (BIP445-V, BIP445-N1..N7).
+
+### 2026-12-02 - `ufsecp_schnorr_halfagg_aggregate` / `_inc_aggregate` / `_verify` hostile-caller contract (paired with `include/ufsecp/ufsecp.h`)
+
+Three new stable functions implement half-aggregation of BIP-340 signatures
+per the DRAFT spec (BlockstreamResearch/cross-input-aggregation
+`half-aggregation.mediawiki` at commit
+`e44d77807fd9c2ed0f5c3cfb327a692a48056380`); C ABI unit
+`src/cpu/src/impl/ufsecp_halfagg.cpp`, engine `src/cpu/src/halfagg.cpp`. Every
+input is public; none of them takes a secret. Rows are packed: `pms` rows are
+128 bytes (pubkey32 | msg32 | sig64), `pm` rows are 64 bytes (pubkey32 | msg32).
+
+- **Zeroed output (aggregate / inc_aggregate).** `*aggsig_out_len` is the
+  capacity on input. On every failure where `aggsig_out` and `aggsig_out_len`
+  are both non-NULL, the whole capacity is zeroed and `*aggsig_out_len` is set
+  to 0. This includes NULL `ctx`. With `aggsig_out_len` NULL the capacity is
+  unknown and the buffer is left untouched. The result is built in a private
+  buffer, so `aggsig_out` may alias `aggsig`.
+- **NULL arguments.** NULL `ctx`, `aggsig_out` or `aggsig_out_len` ->
+  `UFSECP_ERR_NULL_ARG`. A NULL data pointer with a nonzero count or length
+  (`pms`, `pm_aggd`, `pms_to_agg`, `aggsig`) -> `UFSECP_ERR_NULL_ARG`. A count
+  of zero is valid for every function, and its pointer may then be NULL. The
+  spec's empty aggregate is 32 zero bytes.
+- **Counts.** A total above `UFSECP_HALFAGG_MAX_SIGS` (65535) ->
+  `UFSECP_ERR_BAD_INPUT`. For inc_aggregate the total is `n_aggd + n_to_agg`,
+  and the check cannot wrap (`SIZE_MAX + 2` is rejected). Counts are checked
+  before any size is computed and before any input is read, so an over-limit
+  call never dereferences its arrays.
+- **Buffer lengths.** For inc_aggregate, `aggsig_len != 32 * (n_aggd + 1)` ->
+  `UFSECP_ERR_BAD_SIG`; for verify, `aggsig_len != 32 * (n + 1)` ->
+  `UFSECP_ERR_BAD_SIG`. An output capacity below `32 * (total + 1)` ->
+  `UFSECP_ERR_BUF_TOO_SMALL`, with the output zeroed.
+- **Bad encodings (verify).**
+  - A public key that is `>= p` or not on the curve -> `UFSECP_ERR_BAD_PUBKEY`.
+  - An `r_i` that is `>= p` or not the x-coordinate of a curve point ->
+    `UFSECP_ERR_BAD_SIG`.
+  - `s >= n` -> `UFSECP_ERR_BAD_SIG`.
+  - Well-formed inputs whose aggregate equation fails -> `UFSECP_ERR_VERIFY_FAIL`.
+- **Aggregation does not validate signatures.** This follows the spec:
+  aggregate and inc_aggregate copy `r` unchecked and reduce `s` mod n. An
+  invalid input signature therefore yields an aggregate that verify rejects
+  (or, in the spec's constructed "strange" case, accepts). Callers that need
+  each signature to be valid must verify each one first.
+
+Coverage: `audit/test_schnorr_halfagg_vectors.cpp` (module
+`schnorr_halfagg_vectors`) runs every `tests.rs` vector and assertion through
+the C++ API and the C ABI. It also checks NULL arguments for every pointer, the
+output zeroing on each error path, an off-by-one capacity, over-limit and
+wrapping counts, off-curve and `>= p` keys and `r`, `s >= n`, mismatched
+lengths, in-place inc_aggregate, and C++ vs ABI parity.
+
+### 2026-12-02 - `ufsecp_bip374_dleq_prove` / `ufsecp_bip374_dleq_verify` hostile-caller contract (paired with `include/ufsecp/ufsecp.h`)
+
+Two new stable functions implement BIP-374 DLEQ proofs
+(`src/cpu/src/impl/ufsecp_bip374.cpp`, engine `src/cpu/src/bip374.cpp`). They
+are separate from, and wire-incompatible with, `ufsecp_zk_dleq_*`.
+
+- **prove** (secret-bearing: `secret_a`). `proof_out` is zeroed first whenever
+  it is non-NULL, so every failure leaves 64 zero bytes. NULL `ctx`,
+  `secret_a`, `B33`, `aux_rand`, `G33` or `proof_out` -> `UFSECP_ERR_NULL_ARG`.
+  `secret_a` is parsed strictly: zero or `>= n` -> `UFSECP_ERR_BAD_KEY`, never
+  reduced. A `B33` or `G33` that is not a valid compressed curve point ->
+  `UFSECP_ERR_BAD_PUBKEY`. `msg32` may be NULL (no message). A failed
+  generation (nonce zero, failed self-verification) -> `UFSECP_ERR_INTERNAL`
+  with the output still zero. The parsed scalar, the byte copies of `a` and
+  `aux_rand` and the local proof are erased by RAII guards on every return path.
+- **verify** (public inputs only, variable-time). NULL `ctx`, `A33`, `B33`,
+  `C33`, `proof` or `G33` -> `UFSECP_ERR_NULL_ARG`. An invalid point ->
+  `UFSECP_ERR_BAD_PUBKEY`. `e` or `s` `>= n` -> `UFSECP_ERR_BAD_INPUT`. A proof
+  that does not verify -> `UFSECP_ERR_VERIFY_FAIL`.
+
+Coverage: `audit/test_bip374_dleq_vectors.cpp` (module `bip374_dleq_vectors`)
+runs every official CSV row through the C++ API and the C ABI, plus negative
+fixtures (`a = 0` and `a >= n` through the C ABI with the zeroed
+output checked, infinity and off-curve points, flipped `e`/`s`, wrong `m`,
+swapped `B`/`C`).
 
 ### 2026-11-02 - MuSig2 session blob and key_agg input: caller contract stated (doc-only, paired with `include/ufsecp/ufsecp.h`)
 

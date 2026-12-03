@@ -732,6 +732,12 @@ __device__ __forceinline__ bool lbtc_scalar_ge_order(const Scalar* s)
     return true;
 }
 
+// Opaque (libsecp256k1 in-memory, 4x64 little-endian limbs) scalar load, the
+// same as the CPU oracle (batch_verify.cpp opaque_scalar_le -> Scalar::from_limbs):
+// a value >= n is reduced by one subtraction of n (2^256 < 2n, so one is
+// enough), and the zero test runs AFTER the reduction (raw n reduces to 0 and
+// is rejected). Rejecting a raw value >= n here made the GPU refuse opaque
+// rows the CPU accepts (e.g. r = x(R) in [n, p)). Public data: branches are fine.
 __device__ __forceinline__ bool lbtc_parse_opaque_scalar(
     const uint8_t* opaque, Scalar* out)
 {
@@ -739,7 +745,18 @@ __device__ __forceinline__ bool lbtc_parse_opaque_scalar(
     out->limbs[1] = lbtc_load_le64(opaque + 8);
     out->limbs[2] = lbtc_load_le64(opaque + 16);
     out->limbs[3] = lbtc_load_le64(opaque + 24);
-    return !scalar_is_zero(out) && !lbtc_scalar_ge_order(out);
+    if (lbtc_scalar_ge_order(out)) {
+        uint64_t borrow = 0;
+        for (int i = 0; i < 4; ++i) {
+            uint64_t const a = out->limbs[i];
+            uint64_t const b = ORDER[i];
+            uint64_t const d = a - b;
+            uint64_t const next = (a < b) | (d < borrow);
+            out->limbs[i] = d - borrow;
+            borrow = next;
+        }
+    }
+    return !scalar_is_zero(out);
 }
 
 __device__ __forceinline__ bool lbtc_parse_opaque_signature(
@@ -749,7 +766,7 @@ __device__ __forceinline__ bool lbtc_parse_opaque_signature(
     if (!lbtc_parse_opaque_scalar(opaque + 32, &sig->s)) return false;
     // Libbitcoin consensus/direct opaque verification accepts both low-S and
     // high-S ECDSA forms. Low-S standardness belongs above this path; the device
-    // parser must reject only non-scalars/zero scalars, not a valid high-S twin.
+    // parser rejects only a scalar that is zero mod n, not a valid high-S twin.
     return true;
 }
 

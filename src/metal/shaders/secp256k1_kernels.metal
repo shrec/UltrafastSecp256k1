@@ -448,6 +448,13 @@ inline bool lbtc_point_from_compressed(device const uchar* pub,
     return true;
 }
 
+// Opaque (libsecp256k1 in-memory, little-endian) scalar load, the same as the
+// CPU oracle (batch_verify.cpp opaque_scalar_le -> Scalar::from_limbs): a value
+// >= n is reduced by one subtraction of n (2^256 < 2n, so one is enough), and
+// the zero test runs AFTER the reduction (raw n reduces to 0 and is rejected).
+// Rejecting a raw value >= n here made the GPU refuse opaque rows the CPU
+// accepts (e.g. r = x(R) in [n, p)). Same branchless subtraction as
+// scalar_from_bytes.
 inline bool lbtc_parse_opaque_scalar(device const uchar* opaque,
                                      thread Scalar256 &out) {
     for (int i = 0; i < 8; ++i) {
@@ -458,11 +465,18 @@ inline bool lbtc_parse_opaque_scalar(device const uchar* opaque,
         v |= uint(opaque[i * 4 + 3]) << 24;
         out.limbs[i] = v;
     }
+    ulong borrow = 0;
+    uint tmp[8];
+    for (int i = 0; i < 8; i++) {
+        ulong d = ulong(out.limbs[i]) - ulong(SECP256K1_N[i]) - borrow;
+        tmp[i] = uint(d);
+        borrow = (d >> 63);
+    }
+    uint mask = -(uint(borrow == 0)); // no borrow -> out >= n -> use subtracted
+    uint nmask = ~mask;
+    for (int i = 0; i < 8; i++)
+        out.limbs[i] = (tmp[i] & mask) | (out.limbs[i] & nmask);
     if (scalar256_is_zero(out)) return false;
-
-    Scalar256 order;
-    for (int i = 0; i < 8; ++i) order.limbs[i] = SECP256K1_N[i];
-    if (scalar256_ge(out, order)) return false;
     return true;
 }
 
@@ -472,7 +486,7 @@ inline bool lbtc_parse_opaque_signature(device const uchar* opaque,
     if (!lbtc_parse_opaque_scalar(opaque + 32, sig.s)) return false;
     // Libbitcoin consensus/direct opaque verification accepts both low-S and
     // high-S ECDSA forms. Low-S standardness belongs above this path; the device
-    // parser must reject only non-scalars/zero scalars, not a valid high-S twin.
+    // parser rejects only a scalar that is zero mod n, not a valid high-S twin.
     return true;
 }
 

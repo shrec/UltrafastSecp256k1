@@ -1627,6 +1627,242 @@ bool dleq_verify(
 
 ---
 
+### BIP-374 DLEQ Proofs (`secp256k1/bip374.hpp`)
+
+Spec-exact BIP-374. Separate from `zk::dleq_prove` / `zk::dleq_verify` above:
+different tagged hashes (`BIP0374/aux`, `BIP0374/nonce`, `BIP0374/challenge`),
+different transcript order (A, B, C, G, R1, R2, m') and wire format
+`bytes(32, e) || bytes(32, s)`. Built with `SECP256K1_BUILD_ZK`.
+
+```cpp
+namespace secp256k1::bip374 {
+inline constexpr std::size_t kProofSize = 64;
+using Proof = std::array<std::uint8_t, kProofSize>;
+
+// GenerateProof(a, B, r, G, m). Constant-time in a and the nonce k.
+// Fails (returns false, proof_out zeroed) if a == 0 or a >= n (strict parse),
+// B or G is infinity, k == 0, or the spec's self-verification fails.
+// m32 == nullptr means "no message"; it differs from 32 zero bytes.
+bool GenerateProof(const std::array<std::uint8_t, 32>& a32,
+                   const fast::Point& B,
+                   const std::array<std::uint8_t, 32>& r32,
+                   const fast::Point& G,
+                   const std::array<std::uint8_t, 32>* m32,
+                   Proof& proof_out);
+
+// VerifyProof(A, B, C, proof, G, m). Variable-time (public inputs).
+// Fails if A, B, C or G is infinity, e >= n or s >= n, R1 = s*G - e*A or
+// R2 = s*B - e*C is infinity, or the recomputed challenge differs from e.
+bool VerifyProof(const fast::Point& A, const fast::Point& B,
+                 const fast::Point& C, const Proof& proof,
+                 const fast::Point& G,
+                 const std::array<std::uint8_t, 32>* m32);
+}
+```
+
+CT/VT boundary: `a` is parsed with `Scalar::parse_bytes_strict_nonzero`; A = a*G,
+C = a*B, R1 = k*G and R2 = k*B use `ct::generator_mul` (when G is the
+generator) or `ct::scalar_mul`; s = k + e*a uses `ct::scalar_mul` and
+`ct::scalar_add`. The parsed a, k, e*a, s, the aux hash, t, the nonce hash
+state and its output are erased on every return path. C ABI:
+[`ufsecp_bip374_dleq_prove` / `ufsecp_bip374_dleq_verify`](#c-abi-bip374).
+
+---
+
+### BIP-340 Half-Aggregation (`secp256k1/halfagg.hpp`) — DRAFT spec
+
+Non-interactive half-aggregation of BIP-340 signatures as specified by the
+**DRAFT** "Half-Aggregation of BIP 340 Signatures"
+(BlockstreamResearch/cross-input-aggregation, `half-aggregation.mediawiki` and
+`hacspec-halfagg/src/halfagg.rs` at commit
+`e44d77807fd9c2ed0f5c3cfb327a692a48056380`). The spec is a draft and may change.
+The aggregate is `r_0 || ... || r_{u-1} || bytes(s)` with `s = sum z_i*s_i`,
+`z_0 = 1` and `z_i = int(hash_{HalfAgg/randomizer}(r_0||pk_0||m_0||...||r_i||pk_i||m_i)) mod n`.
+At most `kMaxSignatures` (2^16 - 1) signatures. Built with `SECP256K1_BUILD_PIPPENGER`.
+
+```cpp
+namespace secp256k1::halfagg {
+inline constexpr std::size_t kMaxSignatures = 0xffff;
+using AggSig = std::vector<std::uint8_t>;
+struct PubkeyMsg    { Bytes32 pubkey; Bytes32 msg; };
+struct PubkeyMsgSig { Bytes32 pubkey; Bytes32 msg; Signature64 sig; };
+enum class Error : int { kOk, kInvalidPublicKey, kInvalidSignature,
+                         kAggSigTooBig, kMalformedSignature };
+
+Error Aggregate(const std::vector<PubkeyMsgSig>& pms, AggSig& aggsig_out);
+Error IncAggregate(const AggSig& aggsig, const std::vector<PubkeyMsg>& pm_aggd,
+                   const std::vector<PubkeyMsgSig>& pms_to_agg, AggSig& aggsig_out);
+Error VerifyAggregateEx(const AggSig& aggsig, const std::vector<PubkeyMsg>& pm_aggd,
+                        VerifyDetail* detail = nullptr);
+bool  VerifyAggregate(const AggSig& aggsig, const std::vector<PubkeyMsg>& pm_aggd);
+}
+```
+
+- `Aggregate` / `IncAggregate` fail only with `kAggSigTooBig` (more than
+  2^16 - 1 signatures in total) or, for `IncAggregate`, `kMalformedSignature`
+  (`aggsig.size() != 32 * (pm_aggd.size() + 1)`). They do **not** verify the
+  input signatures: `r` is copied unchecked and `s` is reduced mod n, as in the
+  spec. On failure the output is cleared.
+- `VerifyAggregateEx` returns `kAggSigTooBig`, `kInvalidSignature` (wrong
+  length, bad `r_i`, `s >= n`, or the equation fails; `detail->equation_failed`
+  separates the last case) or `kInvalidPublicKey` (`detail->index` names it).
+- The API takes byte encodings only and no `Point` objects; every point is
+  decoded by `lift_x`, which rejects `x >= p` and non-curve x.
+- Variable-time: every input is public and no `ct::` primitive is used. The
+  check `s*G == sum z_i*R_i + (z_i*e_i)*P_i` is one multi-scalar multiplication
+  through `secp256k1::msm()`. C ABI: [`ufsecp_schnorr_halfagg_*`](#c-abi-halfagg).
+
+---
+
+### BIP-445 FROST Signing for BIP340 (`secp256k1/bip445.hpp`) — DRAFT spec
+
+Spec-exact BIP 445 "FROST Signing Protocol for BIP340 Signatures". The
+specification is a **DRAFT**: Version 0.12.1, with the reference
+`frost_ref/signing.py` and vectors at commit
+`ba299badfbe647e670686de75578dd501a627028`. Namespace `secp256k1::bip445`.
+It is separate from the older `frost_*` API (`secp256k1/frost.hpp`): 1-based
+ids, RFC-9591-style binding, no tweaks. Of that API, only
+`frost_lagrange_coefficient` conforms (under `x = id + 1`), and it is reused
+here. Built with `SECP256K1_BUILD_FROST`.
+
+```cpp
+namespace secp256k1::bip445 {
+Error ValidateThresholdInfo(uint32_t t, const PlainPk& thresh_pk,
+                            const std::vector<std::optional<PlainPk>>& pubshares);
+Error TweakCtxInit(const PlainPk& thresh_pk, TweakContext& out);
+Error ApplyTweak(TweakContext& ctx, const Bytes32& tweak, bool is_xonly);
+Error ThreshPubkeyAndTweak(const PlainPk&, const std::vector<Bytes32>& tweaks,
+                           const std::vector<bool>& is_xonly, TweakContext& out);
+XonlyPk GetXonlyPk(const TweakContext&);  PlainPk GetPlainPk(const TweakContext&);
+Error NonceGen(const Bytes32& rand, const Bytes32* secshare, const uint32_t* signer_id,
+               const PlainPk* pubshare, const XonlyPk* thresh_pk_xonly,
+               const std::vector<uint8_t>* msg, const std::vector<uint8_t>* extra_in,
+               SecNonce& secnonce_out, PubNonce& pubnonce_out);
+Error NonceAgg(const std::vector<PubNonce>& pubnonces, AggNonce& aggnonce_out);
+Error GetSessionValues(const SessionContext& session, SessionValues& out);
+Error Sign(SecNonce& secnonce, const Bytes32& secshare, uint32_t signer_id,
+           const SessionContext& session, PartialSig& psig_out);
+Error DeterministicSign(const Bytes32& secshare, uint32_t signer_id,
+                        const AggNonce* aggothernonce, uint32_t n, uint32_t t,
+                        const std::vector<uint32_t>& ids, const std::vector<PlainPk>* pubshares,
+                        const PlainPk& thresh_pk, const std::vector<Bytes32>& tweaks,
+                        const std::vector<bool>& is_xonly, const std::vector<uint8_t>& msg,
+                        const Bytes32* aux_rand, PubNonce& pubnonce_out, PartialSig& psig_out);
+Error PartialSigVerify(const PartialSig& psig, const std::vector<PubNonce>& pubnonces,
+                       uint32_t n, uint32_t t, const std::vector<uint32_t>& ids,
+                       const std::vector<PlainPk>& pubshares, const PlainPk& thresh_pk,
+                       const std::vector<Bytes32>& tweaks, const std::vector<bool>& is_xonly,
+                       const std::vector<uint8_t>& msg, size_t i, bool& valid_out);
+Error PartialSigAgg(const std::vector<PartialSig>& psigs, const SessionContext& session,
+                    Signature& sig_out);
+std::string ErrorMessage(const Error&);
+}
+```
+
+Every `Error` names the spec failure. Either `ErrorMessage()` is the spec's
+exact ValueError text, or the status is `InvalidContribution` with `blame`
+(`Signer` with `index` = list position, or `Coordinator` for the spec's
+`signer_index = None`) and `contrib` (`Pubnonce` / `Aggnonce` /
+`Aggothernonce` / `Psig`). Checks run in the reference's order.
+
+Inputs are byte encodings only (no `fast::Point`), and every point is decoded
+strictly, so no off-curve point reaches a secret multiplication. On failure,
+outputs are zero.
+
+- Constant-time in the secrets: `NonceGen`, `Sign` and `DeterministicSign`.
+  secshare is parsed with `parse_bytes_strict_nonzero`, products go through the
+  `ct::` layer, and secrets are erased on every path.
+- `Sign` consumes the secnonce: it is zeroed on every return path, so a second
+  `Sign` with it fails.
+- The signer lookup is fail-closed.
+- Verification and aggregation are variable-time over public inputs.
+- `NonceGen` takes caller randomness; `rand` must be fresh for every call.
+
+C ABI: [`ufsecp_bip445_*`](#c-abi-bip445).
+
+---
+
+### ChillDKG Distributed Key Generation for FROST (`secp256k1/chilldkg.hpp`) — DRAFT spec
+
+Spec-exact "ChillDKG: Distributed Key Generation for FROST" (`Requires: 445`).
+The specification is a **DRAFT**: Version 0.3.0-dev, with the reference
+`chilldkg_ref/` and vectors of BlockstreamResearch/bip-frost-dkg at commit
+`6d02583c7c251125f88552915b70380816a6e6e6`. Namespace `secp256k1::chilldkg`.
+It includes every layer the protocol needs: VSS commitments and share
+verification, SimplPedPop (proofs of possession), EncPedPop (ECDH-pad
+encryption of the shares), the CertEq certificate and the spec's message and
+recovery-data serializations. Built with `SECP256K1_BUILD_FROST`.
+
+```cpp
+namespace secp256k1::chilldkg {
+struct SessionParams { std::vector<HostPubkey> hostpubkeys; uint32_t t; };
+struct ThresholdInfo { uint32_t t; PlainPk thresh_pk; std::vector<PlainPk> pubshares; };
+// Opaque single-use states (byte blobs, erased on destruction / consumption)
+struct ParticipantState1; struct ParticipantState2; struct CoordinatorState; struct InvestigationData;
+
+Error HostpubkeyGen(const HostSeckey& hostseckey, HostPubkey& hostpubkey_out);
+Error ParamsHash(const SessionParams& params, Bytes32& hash_out);
+Error ParticipantStep1(const HostSeckey&, const SessionParams&, const Bytes32& random,
+                       ParticipantState1& state1_out, Bytes& pmsg1_out);
+Error ParticipantStep2(const HostSeckey&, ParticipantState1& state1 /*consumed*/,
+                       const Bytes& cmsg1, const Bytes32& aux_rand,
+                       ParticipantState2& state2_out, Signature& pmsg2_out,
+                       InvestigationData* inv_out);
+Error ParticipantFinalize(ParticipantState2& state2 /*consumed*/, const Bytes& cmsg2,
+                          Bytes32& secshare_out, ThresholdInfo& info_out,
+                          Bytes& recovery_data_out);
+Error ParticipantInvestigate(InvestigationData& inv /*consumed*/, const Bytes& cinv);
+Error CoordinatorStep1(const std::vector<Bytes>& pmsgs1, const SessionParams&,
+                       CoordinatorState& state_out, Bytes& cmsg1_out);
+Error CoordinatorFinalize(CoordinatorState& state /*consumed*/,
+                          const std::vector<Signature>& pmsgs2, Bytes& cmsg2_out,
+                          ThresholdInfo& info_out, Bytes& recovery_data_out);
+Error CoordinatorInvestigate(const std::vector<Bytes>& pmsgs1, const SessionParams&,
+                             std::vector<Bytes>& cinvs_out);
+Error ParticipantRecover(const HostSeckey&, const Bytes& recovery_data,
+                         Bytes32& secshare_out, ThresholdInfo& info_out, SessionParams& params_out);
+Error CoordinatorRecover(const Bytes& recovery_data, ThresholdInfo& info_out,
+                         SessionParams& params_out);
+Error RecoveryAckSign(const HostSeckey&, const Bytes& recovery_data, const SessionParams&,
+                      const Bytes32& aux_rand, Signature& ack_out);
+Error RecoveryAcksVerify(const Bytes& recovery_data, const SessionParams&,
+                         const std::vector<Signature>& ack_sigs);
+const char* StatusName(Status);
+}
+```
+
+Every `Error` names the reference exception (`StatusName()`:
+`HostSeckeyError`, `InvalidHostPubkeyError`, `DuplicateHostPubkeyError`,
+`ThresholdOrCountError`, `RandomnessError`, `LengthDoesNotMatchParamsError`,
+`FaultyParticipantError`, `FaultyParticipantOrCoordinatorError`,
+`FaultyCoordinatorError`, `UnknownFaultyParticipantOrCoordinatorError`,
+`RecoveryDataError`, `InvalidRecoveryAckError`), the culprit
+(`participant_id`, and `participant_id2` for duplicates) and the reference's
+message. Checks run in the reference's order. Two implementation kinds:
+`InvalidState` (a malformed or already consumed state) and `Internal`
+(negligible-probability events; also ParticipantInvestigate when every input
+is consistent).
+
+On `UnknownFaultyParticipantOrCoordinatorError` from `ParticipantStep2`,
+`*inv_out` holds the investigation data; with the coordinator's message from
+`CoordinatorInvestigate`, `ParticipantInvestigate` names the faulty party.
+
+The output feeds BIP-445 directly: `thresh_pk` / `pubshares` are
+`bip445::PlainPk`, the secret share is a `bip445::Bytes32` and participant ids
+are the same 0-based ids.
+
+- Constant-time in the secrets (host secret key, randomness, VSS coefficients,
+  shares, ECDH pads, secret states); every secret copy is erased on every
+  return path. The coordinator side and all verification are variable-time.
+- Inputs are byte encodings only; every point is decoded strictly; every
+  length is checked against (t, n). On failure every output is zero / empty.
+- The spec requires the caller to keep the host secret key after
+  `ParticipantStep2` (it is needed for recovery).
+
+C ABI: [`ufsecp_chilldkg_*`](#c-abi-chilldkg).
+
+---
+
 ### Bulletproof Range Proof
 
 Proves committed value is in [0, 2^64) without revealing the value. Based on
@@ -2566,6 +2802,43 @@ Entropy sizes: 16 (12 words), 20 (15), 24 (18), 28 (21), 32 (24 words). Pass `en
 | `ufsecp_schnorr_batch_identify_invalid` | `(ctx, entries, n, invalid_out, invalid_count*) -> error_t` | Find indices of invalid Schnorr sigs |
 | `ufsecp_ecdsa_batch_identify_invalid` | `(ctx, entries, n, invalid_out, invalid_count*) -> error_t` | Find indices of invalid ECDSA sigs |
 
+<a id="c-abi-halfagg"></a>
+#### Schnorr Half-Aggregation (DRAFT spec)
+
+Half-aggregation of BIP-340 signatures. The specification is a **DRAFT**:
+"Half-Aggregation of BIP 340 Signatures", BlockstreamResearch/cross-input-aggregation
+`half-aggregation.mediawiki` at commit `e44d77807fd9c2ed0f5c3cfb327a692a48056380`.
+The encoding and rules here follow that commit and may change with the spec.
+An aggregate of `n` signatures is `32 * (n + 1)` bytes: `r_0 || ... || r_{n-1} || s`.
+Rows: `pms` = 32 x-only pubkey + 32 msg + 64 sig (`UFSECP_HALFAGG_PMS_ENTRY_LEN`,
+128); `pm` = 32 x-only pubkey + 32 msg (`UFSECP_HALFAGG_PM_ENTRY_LEN`, 64). Limit:
+`UFSECP_HALFAGG_MAX_SIGS` (65535) signatures in total. Variable-time (public
+inputs). Built with `SECP256K1_BUILD_PIPPENGER`.
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `ufsecp_schnorr_halfagg_aggregate` | `(ctx, pms, n, aggsig_out, aggsig_out_len*) -> error_t` | Aggregate(pms). `*aggsig_out_len`: capacity in, `32 * (n + 1)` out |
+| `ufsecp_schnorr_halfagg_inc_aggregate` | `(ctx, aggsig, aggsig_len, pm_aggd, n_aggd, pms_to_agg, n_to_agg, aggsig_out, aggsig_out_len*) -> error_t` | IncAggregate: add `n_to_agg` signatures to an aggregate of `n_aggd`. `aggsig_out` may alias `aggsig` |
+| `ufsecp_schnorr_halfagg_verify` | `(ctx, aggsig, aggsig_len, pm_aggd, n) -> error_t` | VerifyAggregate(aggsig, pm_aggd) |
+
+- Aggregation does **not** verify the input signatures (spec semantics). Verify
+  each signature with `ufsecp_schnorr_verify` first if per-signature validity
+  is required.
+- Count 0 is valid everywhere (the empty aggregate is 32 zero bytes), and the
+  matching data pointer may then be NULL.
+- Errors: `UFSECP_ERR_NULL_ARG` (NULL `ctx` / output / output length, or a NULL
+  data pointer with a nonzero count or length); `UFSECP_ERR_BAD_INPUT` (more than
+  65535 signatures); `UFSECP_ERR_BAD_SIG` (aggregate length is not
+  `32 * (count + 1)`, an `r_i` that is not a curve x-coordinate, or `s >= n`);
+  `UFSECP_ERR_BAD_PUBKEY` (a public key that is `>= p` or not on the curve);
+  `UFSECP_ERR_BUF_TOO_SMALL` (output capacity too small); `UFSECP_ERR_VERIFY_FAIL`
+  (well-formed but the aggregate equation does not hold).
+- On every aggregate / inc_aggregate failure with non-NULL `aggsig_out` and
+  `aggsig_out_len`, the whole output capacity is zeroed and `*aggsig_out_len` is 0.
+- Evidence: CAAS module `schnorr_halfagg_vectors`
+  (`audit/test_schnorr_halfagg_vectors.cpp`). It runs every vector and
+  assertion of `hacspec-halfagg/tests/tests.rs` through this ABI and the C++ API.
+
 The C++ engine also provides `secp256k1::schnorr_batch_verify_mt(entries, n, max_threads)`,
 the multi-threaded twin of `ecdsa_batch_verify_mt` (same chunked design, `0`=auto/`1`=serial,
 result identical to serial for any thread count).
@@ -2792,6 +3065,109 @@ Input invariants enforced by the current implementation:
 | `ufsecp_frost_verify_partial` | `(ctx, partial_sig[36], verification_share33[33], nonce_commits, n_signers, msg32, group_pubkey32) -> error_t` | Verify partial signature |
 | `ufsecp_frost_aggregate` | `(ctx, partial_sigs, n, nonce_commits, n_signers, group_pubkey32, msg32, sig64_out) -> error_t` | Aggregate to final Schnorr sig |
 
+<a id="c-abi-bip445"></a>
+### BIP-445 FROST Signing for BIP340 (DRAFT spec)
+
+Spec-exact BIP 445 "FROST Signing Protocol for BIP340 Signatures". The
+specification is a **DRAFT**: Version 0.12.1, with the reference
+implementation and vectors at commit `ba299badfbe647e670686de75578dd501a627028`.
+The rules here follow that commit and may change with the spec. This API is
+separate from, and wire-incompatible with, `ufsecp_frost_*` above, which is
+unchanged.
+
+Conventions:
+- participant ids are 0-based, with `0 <= id <= n - 1` and `n <= 128`;
+- pubshares and `thresh_pk` are 33-byte compressed points;
+- secnonce (64) = `k1 || k2`, opaque and single-use;
+- pubnonce (66) = `cbytes(R1) || cbytes(R2)`;
+- aggnonce (66) = `cbytes_ext(R1) || cbytes_ext(R2)`, where 33 zero bytes is
+  infinity;
+- the message is any length.
+
+Constants: `UFSECP_BIP445_MAX_PARTICIPANTS`, `_SECNONCE_LEN`,
+`_PUBNONCE_LEN`, `_AGGNONCE_LEN`, `_PSIG_LEN`, and
+`UFSECP_BIP445_BLAME_NONE / _SIGNER / _COORDINATOR`. Built with
+`SECP256K1_BUILD_FROST`.
+
+The session parameters are shared by sign, deterministic_sign,
+partial_sig_verify and partial_sig_agg: `n, t, ids[u], pubshares33` (u x 33,
+NULL = absent where the spec allows), `thresh_pk33`, `tweaks32[n_tweaks]`,
+`is_xonly[n_is_xonly]` and `msg, msg_len`.
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `ufsecp_bip445_validate_threshold_info` | `(ctx, t, thresh_pk33, pubshares33, present, n) -> error_t` | ValidateThresholdInfo; `present[i] == 0` marks a missing share (NULL = all present) |
+| `ufsecp_bip445_thresh_pubkey_and_tweak` | `(ctx, thresh_pk33, tweaks32, n_tweaks, is_xonly, n_is_xonly, tweaked_pk33_out, tweaked_xonly32_out) -> error_t` | Plain / x-only tweaking; the x-only output is the BIP340 key the final signature verifies under |
+| `ufsecp_bip445_nonce_gen` | `(ctx, rand32, secshare32*, signer_id*, pubshare33*, thresh_pk_xonly32*, msg*, msg_len, extra_in*, extra_in_len, secnonce_out, pubnonce_out) -> error_t` | NonceGen with caller randomness (`rand32` must be fresh); `*` = optional (NULL = absent) |
+| `ufsecp_bip445_nonce_agg` | `(ctx, pubnonces, n, aggnonce_out, blame_out*, culprit_out*) -> error_t` | NonceAgg; an undecodable pubnonce is blamed on its position |
+| `ufsecp_bip445_sign` | `(ctx, secnonce, secshare32, signer_id, <session>, aggnonce, psig32_out, blame_out*, culprit_out*) -> error_t` | Sign; **consumes** (zeroes) `secnonce` on every path |
+| `ufsecp_bip445_deterministic_sign` | `(ctx, secshare32, signer_id, aggothernonce66*, <session>, aux_rand32*, pubnonce_out, psig32_out, blame_out*, culprit_out*) -> error_t` | DeterministicSign (last signer); aggothernonce NULL iff u = 1 |
+| `ufsecp_bip445_partial_sig_verify` | `(ctx, psig32, pubnonces, <session>, signer_index, blame_out*, culprit_out*) -> error_t` | PartialSigVerify: `OK` = valid, `VERIFY_FAIL` = invalid |
+| `ufsecp_bip445_partial_sig_agg` | `(ctx, psigs, n_psigs, <session>, aggnonce, sig64_out, blame_out*, culprit_out*) -> error_t` | PartialSigAgg -> 64-byte BIP340 signature |
+
+Errors:
+- A spec ValueError -> `UFSECP_ERR_BAD_INPUT`, and `ufsecp_last_error_msg()`
+  returns the spec's exact message. Exceptions: a secshare that is zero, >= n,
+  or does not match the signer's pubshare -> `BAD_KEY`; an undecodable
+  `thresh_pk` or pubshare -> `BAD_PUBKEY`.
+- A spec InvalidContributionError -> `BAD_INPUT` with `*blame_out = SIGNER` and
+  `*culprit_out` = list position, or `*blame_out = COORDINATOR` for the spec's
+  `signer_index = None`. The contribution kind is fixed per function:
+  - nonce_agg, partial_sig_verify: pubnonce;
+  - sign: aggnonce;
+  - deterministic_sign: aggothernonce;
+  - partial_sig_agg: psig.
+- `NULL_ARG` for a NULL required pointer, or a NULL data pointer with a
+  nonzero count.
+
+Every output is zeroed first, so it holds zeros after any failure.
+Constant-time: nonce_gen, sign and deterministic_sign. The other functions are
+variable-time over public inputs. Evidence: CAAS module `bip445_vectors`
+(`audit/test_bip445_vectors.cpp`), which runs every case of the 7 reference
+vector files through this ABI and the C++ API.
+
+<a id="c-abi-chilldkg"></a>
+### ChillDKG Distributed Key Generation for FROST (DRAFT spec)
+
+Spec-exact ChillDKG, Version 0.3.0-dev (DRAFT), reference and vectors of
+BlockstreamResearch/bip-frost-dkg at commit
+`6d02583c7c251125f88552915b70380816a6e6e6`. Messages, the recovery data and
+the investigation messages are the spec's byte serializations; their lengths
+are the `UFSECP_CHILLDKG_*_LEN` macros (`PMSG1_LEN(t, n) = 33t + 32n + 97`,
+`PMSG2_LEN = 64`, `CMSG1_LEN(t, n) = 162n + 33(t-1)`, `CMSG2_LEN(n) = 64n`,
+`CINV_LEN(n) = 65n`, `RECOVERY_DATA_LEN(t, n) = 4 + 33t + 162n`; states:
+`STATE1_LEN(n)`, `STATE2_LEN(t, n)`, `CSTATE_LEN(t, n)`, `INVDATA_LEN(n)`).
+Session parameters are `hostpubkeys33` (n * 33 bytes, compressed) and `t`.
+
+| Function | Signature |
+|----------|-----------|
+| `ufsecp_chilldkg_hostpubkey_gen` | `(ctx, hostseckey32, hostpubkey33_out) -> error_t` |
+| `ufsecp_chilldkg_params_hash` | `(ctx, hostpubkeys33, n, t, params_hash32_out, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_participant_step1` | `(ctx, hostseckey32, hostpubkeys33, n, t, random32, state1_out, state1_len, pmsg1_out, pmsg1_len, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_participant_step2` | `(ctx, hostseckey32, state1 /*consumed*/, state1_len, cmsg1, cmsg1_len, aux_rand32, state2_out, state2_len, pmsg2_out64, invdata_out*, invdata_len, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_participant_finalize` | `(ctx, state2 /*consumed*/, state2_len, cmsg2, cmsg2_len, secshare32_out, thresh_pk33_out, pubshares33_out, pubshares_len, recovery_data_out, recovery_data_len, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_participant_investigate` | `(ctx, invdata /*consumed*/, invdata_len, cinv, cinv_len, fault_out*) -> error_t` (never OK) |
+| `ufsecp_chilldkg_coordinator_step1` | `(ctx, hostpubkeys33, n, t, pmsgs1, pmsg1_lens, n_pmsgs1, cstate_out, cstate_len, cmsg1_out, cmsg1_len, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_coordinator_finalize` | `(ctx, cstate /*consumed*/, cstate_len, pmsgs2, n_pmsgs2, cmsg2_out, cmsg2_len, thresh_pk33_out, pubshares33_out, pubshares_len, recovery_data_out, recovery_data_len, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_coordinator_investigate` | `(ctx, hostpubkeys33, n, t, pmsgs1, pmsg1_lens, n_pmsgs1, cinvs_out, cinvs_len, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_participant_recover` | `(ctx, hostseckey32, recovery_data, recovery_data_len, secshare32_out, t_out, thresh_pk33_out, pubshares33_out, pubshares_len, hostpubkeys33_out, hostpubkeys_len, n_out, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_coordinator_recover` | `(ctx, recovery_data, recovery_data_len, t_out, thresh_pk33_out, pubshares33_out, pubshares_len, hostpubkeys33_out, hostpubkeys_len, n_out, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_recovery_ack_sign` | `(ctx, hostseckey32, recovery_data, recovery_data_len, hostpubkeys33, n, t, aux_rand32, ack_sig64_out, fault_out*) -> error_t` |
+| `ufsecp_chilldkg_recovery_acks_verify` | `(ctx, recovery_data, recovery_data_len, hostpubkeys33, n, t, ack_sigs64, n_acks, fault_out*) -> error_t` |
+
+Errors: the context error message is the reference's message (or the
+exception class name); `fault_out` (`ufsecp_chilldkg_fault { kind,
+participant_id, participant_id2 }`, optional) reports the exception kind
+(`UFSECP_CHILLDKG_FAULT_*`) and the culprit. HOSTSECKEY -> `BAD_KEY`,
+INVALID_HOSTPUBKEY -> `BAD_PUBKEY`, INVALID_RECOVERY_ACK -> `VERIFY_FAIL`,
+INTERNAL -> `INTERNAL`, every other kind -> `BAD_INPUT`. States are single
+use: the consuming function zeroes the caller's buffer on every path after an
+up-front `BUF_TOO_SMALL` capacity check. Every output is zeroed first, so it
+holds zeros after any failure. Constant-time: hostpubkey_gen, the participant
+functions, participant_recover and recovery_ack_sign. Evidence: CAAS module
+`chilldkg_vectors` (`audit/test_chilldkg_vectors.cpp`), which runs every case
+of the 12 reference vector files through this ABI and the C++ API.
+
 <a id="c-abi-adaptor"></a>
 ### Adaptor Signatures
 
@@ -2848,6 +3224,37 @@ Size constants: `UFSECP_ZK_KNOWLEDGE_PROOF_LEN` (64), `UFSECP_ZK_DLEQ_PROOF_LEN`
 | `ufsecp_zk_range_verify` | `(ctx, commitment33, proof, proof_len) -> error_t` | Verify Bulletproof range proof |
 | `ufsecp_zk_ecdsa_snark_witness` | `(ctx, msg32, pubkey33, sig64, witness_out*) -> error_t` | ECDSA SNARK witness (760 bytes) — ForeignFieldLimbs decomposition for PLONK/Halo2 |
 | `ufsecp_zk_schnorr_snark_witness` | `(ctx, msg32, pubkey_x32, sig64, witness_out*) -> error_t` | BIP-340 Schnorr SNARK witness (472 bytes) — ForeignFieldLimbs decomposition for PLONK/Halo2 |
+
+<a id="c-abi-bip374"></a>
+#### BIP-374 DLEQ Proofs
+
+Spec-exact BIP-374 ("Discrete Log Equality Proofs", used by BIP-375 silent-payment
+PSBTs). Tagged hashes `BIP0374/aux`, `BIP0374/nonce`, `BIP0374/challenge`;
+proof = `bytes(32, e) || bytes(32, s)`. Not interchangeable with
+`ufsecp_zk_dleq_*`, which uses `ZK/...` tags and a different transcript.
+Size constant: `UFSECP_BIP374_DLEQ_PROOF_LEN` (64). Built with `SECP256K1_BUILD_ZK`.
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `ufsecp_bip374_dleq_prove` | `(ctx, secret_a[32], B33, aux_rand[32], G33, msg32 /*nullable*/, proof_out[64]) -> error_t` | GenerateProof(a, B, r, G, m): proves A = a*G and C = a*B share a. CT in `a` and the nonce |
+| `ufsecp_bip374_dleq_verify` | `(ctx, A33, B33, C33, proof[64], G33, msg32 /*nullable*/) -> error_t` | VerifyProof(A, B, C, proof, G, m). Variable-time (public inputs) |
+
+- `msg32 == NULL` means "no message" (m' is empty). It is a different input from
+  32 zero bytes and yields a different proof.
+- `G33` may be any curve point, not only the secp256k1 generator.
+- Prove errors: `UFSECP_ERR_NULL_ARG` (any required pointer NULL),
+  `UFSECP_ERR_BAD_KEY` (`a == 0` or `a >= n`, strict, no reduction),
+  `UFSECP_ERR_BAD_PUBKEY` (`B33` / `G33` not a valid compressed point),
+  `UFSECP_ERR_INTERNAL` (derived nonce zero or self-verification failed;
+  negligible probability). `proof_out` is zeroed first whenever it is non-NULL,
+  so it holds 64 zero bytes after every failure.
+- Verify errors: `UFSECP_ERR_NULL_ARG`, `UFSECP_ERR_BAD_PUBKEY` (any point
+  undecodable; the point at infinity has no 33-byte encoding),
+  `UFSECP_ERR_BAD_INPUT` (`e >= n` or `s >= n`), `UFSECP_ERR_VERIFY_FAIL`
+  (R1 or R2 is infinity, or the challenge does not match).
+- Evidence: CAAS module `bip374_dleq_vectors` (`audit/test_bip374_dleq_vectors.cpp`)
+  runs all 14 generate and 17 verify rows of the official CSV vectors through
+  both this ABI and the C++ API.
 
 <a id="c-abi-multicoin"></a>
 ### Multi-Coin Wallet
@@ -3443,6 +3850,6 @@ void secp256k1_musig_keyagg_cache_clear(secp256k1_musig_keyagg_cache *keyagg_cac
 
 ## Version
 
-UltrafastSecp256k1 v4.7.0
+UltrafastSecp256k1 v4.8.0
 
 For more information, see the [README](../README.md) or [GitHub repository](https://github.com/shrec/UltrafastSecp256k1).

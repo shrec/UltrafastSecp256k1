@@ -1,6 +1,196 @@
 # Security Claims & API Contract
 
-**UltrafastSecp256k1 v4.7.0** -- FAST / CT Dual-Layer Architecture (CPU + GPU)
+**UltrafastSecp256k1 v4.8.0** -- FAST / CT Dual-Layer Architecture (CPU + GPU)
+
+### 2026-12-02 - ChillDKG distributed key generation for FROST (DRAFT spec) in the C++ API and the C ABI
+
+`secp256k1::chilldkg` (`src/cpu/include/secp256k1/chilldkg.hpp`,
+`src/cpu/src/chilldkg.cpp`) and the C ABI `ufsecp_chilldkg_*` (13 functions)
+implement "ChillDKG: Distributed Key Generation for FROST" (`Requires: 445`).
+That specification is a **DRAFT**: Version 0.3.0-dev, with the reference
+implementation and vectors of BlockstreamResearch/bip-frost-dkg at upstream
+commit `6d02583c7c251125f88552915b70380816a6e6e6`. The tags (`BIP DKG/params_hash`,
+`.../encpedpop seed`, `.../simplpedpop aux`, `.../encpedpop secnonce`,
+`.../vss coeffs`, `.../encpedpop ecdh`, `.../encaps_multi self_pad`, the
+`BIP DKG/pop message` BIP340 tag prefix), the CertEq / recovery-ack message
+prefixes, every serialization and every check come from that commit, and they
+will follow the spec if it changes. The output (threshold public key,
+pubshares, secret share, 0-based ids) is the input of `secp256k1::bip445`.
+
+**Claim (constant-time in the secrets):** HostpubkeyGen, ParticipantStep1,
+ParticipantStep2, ParticipantFinalize, ParticipantInvestigate,
+ParticipantRecover and RecoveryAckSign are constant-time in the secrets:
+- the host secret key is parsed with `Scalar::parse_bytes_strict_nonzero`;
+- the session randomness, the host key used as seed / self-pad key and the
+  derived seed, aux randomness and encryption nonce enter only SHA-256;
+- the VSS coefficients, the shares (`f(i+1)` by Horner), the encrypted shares,
+  the decrypted / summed / tweaked share and the partial shares use only
+  `ct::scalar_mul` / `ct::scalar_add` / `ct::scalar_sub`;
+- commitments and nonces use `ct::generator_mul`; the ECDH pads use the CT
+  `ecdh_compute`; the proof of possession is BIP340 with `ct::scalar_cneg` for
+  both parity negations; CertEq signatures and recovery acknowledgments use
+  `ct::schnorr_sign`;
+- a degenerate signature is an internal error, never a success: a zero s or
+  an all-zero R from `ct::schnorr_sign` (CertEq signature, recovery
+  acknowledgment) and a zero s from the proof-of-possession signer are
+  detected without data-dependent branches (`ct::scalar_is_zero`, OR-accumulated
+  R bytes) and reported as `Internal` / `UFSECP_ERR_INTERNAL` with the
+  signature output zeroed (unreachable with honest inputs);
+- every secret copy is erased on every return path.
+
+**Claim (single-use states, fail-closed outputs):** every participant /
+coordinator state and the investigation data is consumed (erased) by its one
+consuming call on every path, success or failure, in C++ and in the C ABI
+(where the caller's buffer is zeroed; the ABI's up-front
+`UFSECP_ERR_BUF_TOO_SMALL` capacity check is the one return that leaves the
+state intact, so the caller can retry); a reuse is rejected
+(`InvalidState` / `UFSECP_CHILLDKG_FAULT_INVALID_STATE`). A declared state
+length above the largest valid state (t = n = 128) is rejected before any
+allocation, with the buffer zeroed; an allocation failure while copying a
+state zeroes the caller's buffer and returns `UFSECP_ERR_INTERNAL`, so no
+exception crosses the C boundary. Every output is zeroed or cleared on every
+failure.
+
+**Claim (blame):** every error names the reference's exception and culprit
+exactly as the reference does (participant / coordinator / suspect, the
+duplicate pair, the invalid recovery acknowledgment), verified against every
+error vector.
+
+**Claim (variable-time by design):** params validation and ParamsHash, the
+coordinator (CoordinatorStep1 / Finalize / Investigate), proof-of-possession
+and certificate verification, CoordinatorRecover and RecoveryAcksVerify take
+public inputs only and are variable-time (CT-VERIFY). The C++ API takes only
+byte encodings, never `fast::Point`; every point is decoded strictly, so no
+off-curve point reaches a multiplication by a secret. Every length is checked
+against (t, n); the recovery data's 4-byte `t` is checked in 64-bit, never
+truncated.
+
+**Non-claims (spec semantics):**
+- `random32` for participant_step1 must be fresh; an all-zero value is
+  rejected (RandomnessError) but other bad randomness cannot be detected.
+- The spec requires that the host secret key is NOT erased after
+  participant_step2, because recovery needs it; the library never erases the
+  caller's key.
+- ParticipantState2 and the investigation data contain the secret share /
+  decryption pads; a caller that copies them must protect and erase the copies.
+- A zero share (probability ~2^-256) is handled by an explicit branch.
+- No performance claim.
+
+Validation: `audit/test_chilldkg_vectors.cpp` (module `chilldkg_vectors`,
+advisory=false): every case of the 12 vector files through both APIs, negative
+fixtures and ChillDKG -> BIP-445 -> `schnorr_verify` end-to-end.
+
+### 2026-12-02 - BIP-445 FROST signing for BIP340 (DRAFT spec) in the C++ API and the C ABI
+
+`secp256k1::bip445` (`src/cpu/include/secp256k1/bip445.hpp`,
+`src/cpu/src/bip445.cpp`) and the C ABI `ufsecp_bip445_*` (8 functions)
+implement BIP 445 "FROST Signing Protocol for BIP340 Signatures". That
+specification is a **DRAFT**: Version 0.12.1, with the reference implementation
+and vectors at upstream commit `ba299badfbe647e670686de75578dd501a627028`. The
+tags `BIP0445/aux`, `BIP0445/nonce`, `BIP0445/noncecoef` and
+`BIP0445/deterministic/nonce`, the encodings and every check come from that
+commit, and they will follow the spec if it changes. The module is separate
+from the older `frost_*` API. That API conforms to BIP-445 only in its Lagrange
+coefficient (under `x = id + 1`), which is reused here.
+
+**Claim (constant-time in the secrets):** NonceGen, Sign and DeterministicSign
+are constant-time in the secrets:
+- secshare is parsed with `Scalar::parse_bytes_strict_nonzero`;
+- the secnonce halves are parsed strictly and nonzero;
+- the NonceGen rand / secshare and the DeterministicSign aux_rand and masked
+  share enter only SHA-256;
+- k1, k2 are reduced branch-free (`Scalar::from_bytes`);
+- every product with a secret uses `ct::scalar_mul` / `ct::scalar_add` /
+  `ct::generator_mul`;
+- the R-parity and key-parity negations use `ct::scalar_cneg` (public mask) or
+  a CT multiply by the public sign `g * gacc`;
+- every secret copy is erased on every return path.
+
+Sign consumes the secnonce: it is zeroed on every return path, success or
+failure, in both the C++ and the C ABI. A reused secnonce is therefore rejected,
+not signed with. The signer lookup in `ids` is fail-closed (`{index, found}`).
+
+**Claim (variable-time by design):** these functions take public inputs only
+and are variable-time (CT-VERIFY):
+- ValidateThresholdInfo, ThreshPubkeyAndTweak / ApplyTweak;
+- NonceAgg, GetSessionValues;
+- PartialSigVerify, PartialSigAgg.
+
+The C++ API takes only byte encodings, never `fast::Point`. Every point is
+decoded strictly (02/03 prefix, x < p, on the curve), so no off-curve point
+can reach a multiplication by a secret.
+
+**Non-claims (spec semantics):**
+- NonceGen takes caller randomness, `rand32`. It is the spec's
+  nonce_gen_internal. Reusing `rand32` with the same other inputs reproduces the
+  secnonce, so the caller must supply fresh randomness every time.
+- Without the optional pubshares list, Sign cannot detect a secshare that
+  belongs to a different participant; the spec behaves the same way.
+- Partial-signature verification needs the pubshares.
+
+Validation: `audit/test_bip445_vectors.cpp` (module `bip445_vectors`,
+advisory=false). It runs every case of the 7 vector files through both APIs,
+the negative fixtures, and trusted-dealer -> sign -> `schnorr_verify` end to
+end. Hostile-caller contract: `docs/FFI_HOSTILE_CALLER.md` (2026-12-02 BIP-445
+entry).
+
+### 2026-12-02 - BIP-340 half-aggregation (DRAFT spec) in the C++ API and the C ABI
+
+`secp256k1::halfagg::Aggregate` / `IncAggregate` / `VerifyAggregate`
+(`src/cpu/include/secp256k1/halfagg.hpp`, `src/cpu/src/halfagg.cpp`) and the C
+ABI `ufsecp_schnorr_halfagg_aggregate` / `_inc_aggregate` / `_verify`
+implement "Half-Aggregation of BIP 340 Signatures". That specification is a
+**DRAFT** (BlockstreamResearch/cross-input-aggregation, commit
+`e44d77807fd9c2ed0f5c3cfb327a692a48056380`). Its accept and reject rules, the
+`HalfAgg/randomizer` tag, the encoding and the 2^16 - 1 signature limit come
+from that commit and will follow the spec if it changes.
+
+**Claim (variable-time by design):** every input (keys, messages, signatures,
+aggregate signatures) is public. The three functions take no secret and are
+variable-time by design (CT-VERIFY). They use no `ct::` primitive. VerifyAggregate
+checks `s*G == sum z_i*(R_i + e_i*P_i)` with one multi-scalar multiplication
+(`secp256k1::msm`). It rejects public keys and `r_i` values that are `>= p` or
+not on the curve, and it rejects `s >= n`. The C++ API takes only byte
+encodings and no `Point` objects, so an off-curve point cannot enter it.
+
+**Non-claim (spec semantics):** Aggregate / IncAggregate do not verify their
+input signatures. An aggregate that VerifyAggregate accepts proves that the
+whole set verifies as an aggregate. It does not prove that each input
+signature was valid on its own; the spec's "strange" case is reproduced in the
+tests. Callers that need per-signature validity must verify each signature
+first.
+
+Validation: `audit/test_schnorr_halfagg_vectors.cpp` (module
+`schnorr_halfagg_vectors`, advisory=false) covers every vector and assertion of
+`hacspec-halfagg/tests/tests.rs` through both APIs, the negative fixtures, and
+seeded property checks. Hostile-caller contract: `docs/FFI_HOSTILE_CALLER.md`
+(2026-12-02 half-aggregation entry).
+
+### 2026-12-02 - BIP-374 DLEQ proofs in the C++ API and the C ABI
+
+`secp256k1::bip374::GenerateProof` / `VerifyProof`
+(`src/cpu/include/secp256k1/bip374.hpp`, `src/cpu/src/bip374.cpp`) and the C ABI
+`ufsecp_bip374_dleq_prove` / `ufsecp_bip374_dleq_verify` implement BIP-374
+byte-exactly, with the BIP0374/aux, /nonce and /challenge tags. They are
+separate from the engine `zk::dleq_*` proofs.
+
+**Claim (secret path, prove):** the secret `a` is parsed strictly (zero or
+`>= n` rejected, never reduced). Every multiplication by `a` or by the nonce
+`k` goes through `ct::generator_mul` / `ct::scalar_mul`, and `s = k + e*a`
+uses CT scalar operations. `B` and `G` are rejected unless they are on the
+curve before any multiplication by `a`, so an off-curve point handed to the C++
+API cannot turn `C = a*B` into an invalid-curve oracle. Every secret copy is
+erased on every return path, and the C ABI output is zero on every failure.
+
+**Claim (verify):** every input is public, so verification is variable-time
+by design (CT-VERIFY). It rejects off-curve or infinite `A`, `B`, `C` or `G`
+and `e` or `s` `>= n`.
+
+Validation: `audit/test_bip374_dleq_vectors.cpp` (module `bip374_dleq_vectors`,
+advisory=false), every row of the official
+`test_vectors_generate_proof.csv` and `test_vectors_verify_proof.csv` through
+both APIs plus the negative fixtures. Hostile-caller contract:
+`docs/FFI_HOSTILE_CALLER.md` (2026-12-02 entry).
 
 ### 2026-11-04 - BCH 2019 Schnorr batch verification on the GPU (issue #466)
 
@@ -2176,4 +2366,4 @@ Every release must answer: **"Did the CT scope change?"**
 
 <!-- 2026-05-28: shim_ecdsa.cpp + shim_recovery.cpp + shim_ellswift.cpp + bip32.cpp — secret-key stack-residue hardening (CT-01/SHIM-01/02/CT-02). Claim: parsed private-key scalars and BIP-324 handshake key material do not persist on the stack after the call returns. (CT-01) shim ECDSA sign / sign_recoverable secure_erase the parsed key scalar (`k` / `privkey_scalar`) on every return path; (SHIM-01/02) ellswift_create and ellswift_xdh erase `sk`+`kb` on all returns (success, parse-fail, and the three xdh error branches), completing SHIM-006; (CT-02) BIP-32 hardened derive_child erases the HMAC-derived `il_scalar` on all 7 return paths. Also RT-02: secp256k1_ecdsa_signature_parse_der now requires exact SEQUENCE consumption (`p == end`), rejecting trailing bytes inside the SEQUENCE — matching upstream + the native C ABI parser. Output bytes written before erase; no behavioral change. Regression guard: audit/test_regression_shim_seckey_erase.cpp. -->
 
-*UltrafastSecp256k1 v4.7.0 -- Security Claims*
+*UltrafastSecp256k1 v4.8.0 -- Security Claims*

@@ -1,6 +1,144 @@
 # Secret Lifecycle Review
 
-**Last updated**: 2026-11-04 | **Version**: 4.7.0
+**Last updated**: 2026-12-02 | **Version**: 4.8.0
+
+### 2026-12-02 - ChillDKG (DRAFT spec): host key, session randomness, shares, pads and secret states
+
+The `src/cpu/src/ufsecp_impl.cpp` change adds one header include
+(`secp256k1/chilldkg.hpp`) and the C ABI unit `impl/ufsecp_chilldkg.cpp`, which
+wraps the new `src/cpu/src/chilldkg.cpp`. Secrets and where each copy dies:
+
+- **Host secret key `hostseckey`.** ABI: copied into a `SecureEraseGuard`
+  holder (hostpubkey_gen, participant_step1 / step2, participant_recover,
+  recovery_ack_sign), erased on every return. Engine: parsed with
+  `parse_bytes_strict_nonzero` into `SecretWork::d` (erased by the
+  `SecretWork` destructor); its bytes enter only SHA-256 contexts
+  (`encpedpop seed`, `encaps_multi self_pad`) held in `SecretWork::h`, erased.
+  The certificate / ack keypair from `ct::schnorr_keypair_create` is erased
+  with `secure_erase` right after `ct::schnorr_sign` (which erases its own
+  nonce material). The caller's key is never erased (the spec requires it to
+  be kept for recovery).
+- **Session randomness `random`, aux randomness `aux_rand`.** ABI: guarded
+  copies. Engine: absorbed by an erased SHA-256 context / passed to
+  `ct::schnorr_sign`.
+- **Derived seed, simplpedpop aux, encryption nonce (participant_step1).**
+  `SecretWork::buf_a` / `buf_b` / `buf_c` and the scalar `SecretWork::secnonce`,
+  all erased by the destructor.
+- **VSS coefficients, shares f(i+1), encryption pads (step1).**
+  `SecretScalars` holders (vectors sized once, never reallocated), erased by
+  the destructor; the per-coefficient hash in `SecretWork::buf_d`.
+- **ECDH output and pad derivation.** `ecdh_compute` erases its shared point;
+  the 32-byte output and the pad hash live in a local `SecretWork`, erased.
+- **Proof of possession (step1).** BIP340 with the `BIP DKG/pop message` tags:
+  the adjusted key, `t`, the nonce hash, k0, k and s live in a local
+  `SecretWork`, erased.
+- **Decrypted share (step2).** Decryption pads in `SecretScalars`; the share
+  and the tweaked share in `SecretWork::a` / `b`; all erased. The tweaked share
+  is stored in the state2 blob (`OpaqueState`).
+- **State blobs.** `ParticipantState2` (secret share) and `InvestigationData`
+  (untweaked share, every decryption pad) are `OpaqueState`s: `secure_erase` on
+  destruction, `clear()`, move-from and consumption. The consuming call
+  (`ParticipantFinalize`, `ParticipantInvestigate`) takes the bytes into a
+  local holder and empties the caller's object first, so the state dies on
+  every return path. The ABI zeroes the caller's state buffer on every path
+  of the consuming function after its up-front capacity check (a
+  `UFSECP_ERR_BUF_TOO_SMALL` return leaves the state intact, so the caller can
+  retry; the state is not read beyond its public (t, n) header there) and
+  copies it only into an `OpaqueState`. Erase points of the caller's buffer:
+  a NULL-argument reject erases it directly; a declared length above the
+  largest valid state is erased by `chilldkg_state_oversized` without any
+  allocation; otherwise `chilldkg_take` copies it and its `CallerWipe`
+  destructor erases it, which also runs while an allocation failure in the
+  copy unwinds to `UFSECP_CATCH_RETURN` (`UFSECP_ERR_INTERNAL`).
+- **Signatures over secrets.** A degenerate CertEq / acknowledgment signature
+  (zero s or all-zero R) or proof of possession (zero s) is discarded and the
+  signature output stays zeroed; the keypair and nonce scratch die as above.
+- **participant_investigate.** Partial secret shares (`enc_partial - pad`) in
+  `SecretScalars`, their sum in `SecretWork`, all erased.
+- **Recovery (participant_recover).** Pads in `SecretScalars`, the share in
+  `SecretWork`; the ABI output copy sits in a `SecureEraseGuard`.
+- **Outputs handed to the caller.** The secret share (`secshare_out`), state2
+  and the investigation data are the caller's to protect and erase.
+- **Not secret.** Host public keys, commitments, proofs of possession,
+  pubnonces, encrypted shares, eq_input, certificates, threshold info,
+  recovery data, investigation messages and acknowledgments are public and
+  not erased.
+
+### 2026-12-02 - BIP-445 FROST signing (DRAFT spec): secshare / secnonce lifecycle
+
+The `src/cpu/src/ufsecp_impl.cpp` change adds one header include
+(`secp256k1/bip445.hpp`) and the C ABI unit `impl/ufsecp_bip445.cpp`. That unit
+wraps the new `src/cpu/src/bip445.cpp`. Secrets: the secret share `secshare`,
+the secret nonce `secnonce = k1 || k2`, the NonceGen randomness `rand` and the
+DeterministicSign `aux_rand`.
+
+- **C ABI copies.** Each of the following sits under a `SecureEraseGuard`, so
+  it is erased on every return path, including every error return:
+  - the byte copy of `secshare` (sign, deterministic_sign; nonce_gen when
+    present);
+  - the copies of `rand` and `aux_rand`;
+  - the secnonce holder in sign;
+  - the secnonce produced by nonce_gen.
+
+  Every output buffer is zeroed before any check.
+- **Secnonce consumption.** `ufsecp_bip445_sign` copies the caller's secnonce
+  into its holder and zeroes the caller's buffer before any other check, NULL
+  arguments included. `bip445::Sign` does the same with its `SecNonce&`
+  argument: it moves the value into its `SecretState` and erases the caller's
+  copy first. A secnonce is therefore single use on every path, and a reuse
+  fails with "The first half of secnonce is out of range.". This is stricter
+  than the reference, which zeroes only after both halves parse.
+- **Engine (`NonceGen`, `Sign`, `DeterministicSign`).** Every derived secret
+  lives in one `SecretState` whose destructor calls `secure_erase` on each
+  field:
+  - the parsed share `d_` and the negated share `d = g*gacc*d_`;
+  - `k1`, `k2` and their R-parity-adjusted forms;
+  - `b*k2`, `e*a*d` and `s`;
+  - `rand' = secshare XOR hash_aux(rand)` and the masked share;
+  - the hash outputs;
+  - the internal secnonce copy;
+  - the SHA-256 contexts that absorbed a secret.
+
+  DeterministicSign's internal secnonce is consumed by its own call to `Sign`.
+- **Not secret.** The following are public and are not erased: the pubnonce
+  `(k1*G, k2*G)`, the participant's pubshare `d_*G`, the aggnonce, `b`, `R`,
+  `e`, the Lagrange coefficient, and the output partial signature.
+- `ValidateThresholdInfo`, the tweak functions, `NonceAgg`, `GetSessionValues`,
+  `PartialSigVerify` and `PartialSigAgg` take only public inputs and hold no
+  secret.
+
+### 2026-12-02 - BIP-340 half-aggregation (DRAFT spec): no secret enters the new code
+
+The `src/cpu/src/ufsecp_impl.cpp` change adds one header include
+(`secp256k1/halfagg.hpp`) and the C ABI unit `impl/ufsecp_halfagg.cpp`, which
+wraps the new `src/cpu/src/halfagg.cpp`. `ufsecp_schnorr_halfagg_aggregate`,
+`_inc_aggregate` and `_verify` take only public data: x-only public keys,
+messages, BIP-340 signatures and aggregate signatures. No private key, nonce or
+other secret is parsed, derived, copied, retained or released by this code, so
+no secret lifecycle changes. The temporary copies of the public inputs, the
+randomizers `z_i` and the MSM terms are ordinary heap/stack data and are not
+erased; that is correct, because none of them is secret.
+
+### 2026-12-02 - BIP-374 DLEQ prove: secret lifecycle
+
+The `src/cpu/src/ufsecp_impl.cpp` change adds one include, the C ABI unit
+`impl/ufsecp_bip374.cpp`, which wraps the new `src/cpu/src/bip374.cpp`.
+`ufsecp_bip374_dleq_prove` takes the secret scalar `a`:
+
+- **C ABI.** `proof_out` is zeroed before any check. The strictly parsed
+  scalar (`a_check`), the byte copy of `a`, the copy of `aux_rand` and the local
+  proof buffer each sit under a `SecureEraseGuard`, so they are erased on every
+  return path, including every error return.
+- **Engine (`GenerateProof`).** Every secret derived inside it lives in one
+  `SecretState` whose destructor calls `secure_erase` on each field: `a`, the
+  nonce `k`, `e*a`, `s`, the aux hash, `t = bytes(a) XOR aux_hash`, the nonce
+  hash output, the serialised `s` and the SHA-256 context that absorbed `t`. The
+  local proof copy is erased after it is copied out or when self-verification
+  fails.
+- **Not secret.** `A`, `C`, `R1 = k*G` and `R2 = k*B` are public: `A` and `C`
+  are part of the statement, and `R1`/`R2` can be recomputed from the proof.
+
+`ufsecp_bip374_dleq_verify` takes only public inputs and holds no secret.
 
 ### 2026-11-04 - BCH 2019 Schnorr verification (issue #466): no secret enters the new code
 

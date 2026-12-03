@@ -27,32 +27,32 @@
     {
       "exists": true,
       "path": "docs/FEATURE_ASSURANCE_LEDGER.md",
-      "sha256": "ad841d8319dfd6643abbde85aa85b8a130aaa9dfee4b029ef03ff4f792566900",
-      "size": 52685
+      "sha256": "a1afe9062b3b4fb728fc01ea0aa9137adbe11f0456ba3238d87763ca14c669f7",
+      "size": 56972
     },
     {
       "exists": true,
       "path": "docs/TEST_MATRIX.md",
-      "sha256": "deafb8a4e066ffe76ad4b00db0eb93be2284406e95a4e2bbf5bcc720158a8a8f",
+      "sha256": "0475441136668209243dcf9c3238490d795473a862922f1a455b9222b5b670c3",
       "size": 93575
     },
     {
       "exists": true,
       "path": "docs/CT_VERIFICATION.md",
-      "sha256": "c26c3b925d5b20724662749885882faa8de33ed1ef806a9a11ee8a8c6b2e4e11",
-      "size": 67569
+      "sha256": "9b34b3a71ff5a2413100e909d2c444660b905ad1c0b44cb07e78bc79f9118558",
+      "size": 68490
     },
     {
       "exists": true,
       "path": "docs/FFI_HOSTILE_CALLER.md",
-      "sha256": "5c6c93809d761692913b8ec1fa78e9925f79727ca7c724376ce0790af15e9dc7",
-      "size": 41634
+      "sha256": "c3886502056ec8445477dace87d991044b7c3a5d30aadb1ebd12a8bea167c8e9",
+      "size": 57569
     },
     {
       "exists": true,
       "path": "docs/BACKEND_ASSURANCE_MATRIX.md",
-      "sha256": "165559ad5db257615cdf6f465d6d077a69149520d5252323b2d22600559c6067",
-      "size": 94755
+      "sha256": "c4533a23d13a1863465dc2ca15d752993c4648fa92fe4a0d056ad00610a4fc5d",
+      "size": 94894
     },
     {
       "exists": true,
@@ -84,7 +84,7 @@
           {
             "findings": [
               {
-                "message": "ABI negative-test manifest counts: exports=210, blocking=0, null=210, zero=203, invalid=208, smoke=210",
+                "message": "ABI negative-test manifest counts: exports=236, blocking=0, null=236, zero=229, invalid=234, smoke=236",
                 "severity": "INFO"
               },
               {
@@ -126,7 +126,11 @@
           {
             "findings": [
               {
-                "message": "No uncommitted changes to evaluate",
+                "message": "CT secret-bearing surfaces: CHANGELOG.md",
+                "severity": "INFO"
+              },
+              {
+                "message": "Secret-bearing changes have paired documentation updates",
                 "severity": "PASS"
               }
             ],
@@ -156,7 +160,7 @@
           {
             "findings": [
               {
-                "message": "Audit test-quality findings: files=483, critical=0, high=0, medium=0, low=0",
+                "message": "Audit test-quality findings: files=494, critical=0, high=0, medium=0, low=0",
                 "severity": "INFO"
               },
               {
@@ -170,7 +174,7 @@
           {
             "findings": [
               {
-                "message": "All 807 security patterns preserved",
+                "message": "All 852 security patterns preserved",
                 "severity": "PASS"
               }
             ],
@@ -180,7 +184,7 @@
           {
             "findings": [
               {
-                "message": "All 44 CT-routed functions documented",
+                "message": "All 55 CT-routed functions documented",
                 "severity": "PASS"
               }
             ],
@@ -200,16 +204,8 @@
           {
             "findings": [
               {
-                "message": "2 files modified/deleted since graph build (2026-11-30T19:09:54)",
-                "severity": "WARN"
-              },
-              {
-                "message": "MODIFIED: docs/INCIDENT_DRILL_LOG.json",
-                "severity": "INFO"
-              },
-              {
-                "message": "MODIFIED: docs/SECURITY_AUTONOMY_KPI.json",
-                "severity": "INFO"
+                "message": "Graph is fresh (built: 2026-12-03T10:59:02)",
+                "severity": "PASS"
               }
             ],
             "name": "P6: Graph Freshness",
@@ -260,7 +256,7 @@
           {
             "findings": [
               {
-                "message": "72 CTest targets not in TEST_MATRIX.md: ${_name}_shim, bip324_kat_cuda, bip327_keyagg_vectors, bip327_sign_verify_vectors, bip327_tweak_sign",
+                "message": "82 CTest targets not in TEST_MATRIX.md: ${_name}_shim, bip324_kat_cuda, bip327_keyagg_vectors, bip327_sign_verify_vectors, bip327_tweak_sign",
                 "severity": "WARN"
               }
             ],
@@ -270,7 +266,7 @@
           {
             "findings": [
               {
-                "message": "ABI routing consistent (44 CT functions)",
+                "message": "ABI routing consistent (55 CT functions)",
                 "severity": "PASS"
               },
               {
@@ -362,6 +358,50 @@
                 "severity": "INFO"
               },
               {
+                "message": "ufsecp_bip374_dleq_prove routed CT but calls bip374::GenerateProof(a)",
+                "severity": "INFO"
+              },
+              {
+                "message": "ufsecp_bip445_nonce_gen routed CT but calls bip445::NonceGen(rand, secshare)",
+                "severity": "INFO"
+              },
+              {
+                "message": "ufsecp_bip445_sign routed CT but calls bip445::Sign(secnonce, secshare)",
+                "severity": "INFO"
+              },
+              {
+                "message": "ufsecp_bip445_deterministic_sign routed CT but calls bip445::DeterministicSign(secshare, aux_rand)",
+                "severity": "INFO"
+              },
+              {
+                "message": "ufsecp_chilldkg_hostpubkey_gen routed CT but calls chilldkg::HostpubkeyGen(hostseckey)",
+                "severity": "INFO"
+              },
+              {
+                "message": "ufsecp_chilldkg_participant_step1 routed CT but calls chilldkg::ParticipantStep1(hostseckey, random)",
+                "severity": "INFO"
+              },
+              {
+                "message": "ufsecp_chilldkg_participant_step2 routed CT but calls chilldkg::ParticipantStep2(hostseckey, aux_rand)",
+                "severity": "INFO"
+              },
+              {
+                "message": "ufsecp_chilldkg_participant_finalize routed CT but calls chilldkg::ParticipantFinalize(state2: secshare)",
+                "severity": "INFO"
+              },
+              {
+                "message": "ufsecp_chilldkg_participant_investigate routed CT but calls chilldkg::ParticipantInvestigate(invdata: secshare, pads)",
+                "severity": "INFO"
+              },
+              {
+                "message": "ufsecp_chilldkg_participant_recover routed CT but calls chilldkg::ParticipantRecover(hostseckey)",
+                "severity": "INFO"
+              },
+              {
+                "message": "ufsecp_chilldkg_recovery_ack_sign routed CT but calls chilldkg::RecoveryAckSign(hostseckey, aux_rand)",
+                "severity": "INFO"
+              },
+              {
                 "message": "ufsecp_coin_hd_derive routed CT but calls coin_hd_derive(coin, xprv, path)",
                 "severity": "INFO"
               },
@@ -392,7 +432,7 @@
           {
             "findings": [
               {
-                "message": "No uncommitted changes",
+                "message": "52 changed files have matching docs",
                 "severity": "PASS"
               }
             ],
@@ -402,11 +442,11 @@
           {
             "findings": [
               {
-                "message": "Mutation report age: 230.5 days (threshold: 14)",
+                "message": "Mutation report age: 233.2 days (threshold: 14)",
                 "severity": "INFO"
               },
               {
-                "message": "Mutation report is stale (230.5 > 14 days) \u2014 rerun recommended",
+                "message": "Mutation report is stale (233.2 > 14 days) \u2014 rerun recommended",
                 "severity": "WARN"
               }
             ],
@@ -640,7 +680,7 @@
                 "severity": "INFO"
               },
               {
-                "message": "Source graph \"files\" has 1900 rows (threshold: 200)",
+                "message": "Source graph \"files\" has 1925 rows (threshold: 200)",
                 "severity": "PASS"
               }
             ],
@@ -654,19 +694,19 @@
                 "severity": "PASS"
               },
               {
-                "message": "INT-CROSS-LIBSECP [warning]: last_verified 175d ago (> 45d freshness SLO)",
+                "message": "INT-CROSS-LIBSECP [warning]: last_verified 178d ago (> 45d freshness SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "INT-DER-BLOCK704789 [warning]: last_verified 170d ago (> 60d freshness SLO)",
+                "message": "INT-DER-BLOCK704789 [warning]: last_verified 173d ago (> 60d freshness SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "INT-ECDSA-CACHE-SAMEX [warning]: last_verified 170d ago (> 60d freshness SLO)",
+                "message": "INT-ECDSA-CACHE-SAMEX [warning]: last_verified 173d ago (> 60d freshness SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "INT-SCHNORR-VERIFY [warning]: last_verified 170d ago (> 60d freshness SLO)",
+                "message": "INT-SCHNORR-VERIFY [warning]: last_verified 173d ago (> 60d freshness SLO)",
                 "severity": "WARN"
               },
               {
@@ -710,23 +750,23 @@
                 "severity": "PASS"
               },
               {
-                "message": "FUZZ-ABI-INVALID-INPUT: PRE-ALERT: 12d until campaign evidence stale \u2014 re-run",
+                "message": "FUZZ-ABI-INVALID-INPUT: PRE-ALERT: 9d until campaign evidence stale \u2014 re-run",
                 "severity": "WARN"
               },
               {
-                "message": "FUZZ-DER-PARSER: PRE-ALERT: 12d until campaign evidence stale \u2014 re-run",
+                "message": "FUZZ-DER-PARSER: PRE-ALERT: 9d until campaign evidence stale \u2014 re-run",
                 "severity": "WARN"
               },
               {
-                "message": "FUZZ-ECDSA-VERIFY: PRE-ALERT: 12d until campaign evidence stale \u2014 re-run",
+                "message": "FUZZ-ECDSA-VERIFY: PRE-ALERT: 9d until campaign evidence stale \u2014 re-run",
                 "severity": "WARN"
               },
               {
-                "message": "FUZZ-SCHNORR-VERIFY: PRE-ALERT: 12d until campaign evidence stale \u2014 re-run",
+                "message": "FUZZ-SCHNORR-VERIFY: PRE-ALERT: 9d until campaign evidence stale \u2014 re-run",
                 "severity": "WARN"
               },
               {
-                "message": "FUZZ-MUSIG2-FROST-STATEFUL [warning]: campaign evidence last_verified 179d ago (> 120d SLO)",
+                "message": "FUZZ-MUSIG2-FROST-STATEFUL [warning]: campaign evidence last_verified 182d ago (> 120d SLO)",
                 "severity": "WARN"
               },
               {
@@ -748,19 +788,19 @@
                 "severity": "PASS"
               },
               {
-                "message": "GPU-CUDA-PUBLIC-DATA [warning]: last_verified 170d ago (> 90d SLO)",
+                "message": "GPU-CUDA-PUBLIC-DATA [warning]: last_verified 173d ago (> 90d SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "GPU-OPENCL-PUBLIC-DATA [warning]: last_verified 170d ago (> 90d SLO)",
+                "message": "GPU-OPENCL-PUBLIC-DATA [warning]: last_verified 173d ago (> 90d SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "GPU-METAL-PUBLIC-DATA [warning]: last_verified 170d ago (> 90d SLO)",
+                "message": "GPU-METAL-PUBLIC-DATA [warning]: last_verified 173d ago (> 90d SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "GPU-SCHNORR-SNARK-FALLBACK: documented residual RR-005 (RESIDUAL_RISK_REGISTER.md) \u2014 last_verified 213d ago (past 120d)",
+                "message": "GPU-SCHNORR-SNARK-FALLBACK: documented residual RR-005 (RESIDUAL_RISK_REGISTER.md) \u2014 last_verified 216d ago (past 120d)",
                 "severity": "INFO"
               },
               {
@@ -772,7 +812,7 @@
                 "severity": "INFO"
               },
               {
-                "message": "GPU-CONTEXT-THREAD-SAFETY [warning]: last_verified 173d ago (> 120d SLO)",
+                "message": "GPU-CONTEXT-THREAD-SAFETY [warning]: last_verified 176d ago (> 120d SLO)",
                 "severity": "WARN"
               }
             ],
@@ -824,13 +864,13 @@
           "reason": null,
           "status": "available",
           "value": {
-            "dirty": false,
+            "dirty": true,
             "ref": "dev",
-            "sha": "d07af9487f7d77065184dd8faaf49bc9e0e9e830",
-            "short": "d07af9487f"
+            "sha": "ee9ffc16bd295318b0bfd32f8d9edfc2d5bb1579",
+            "short": "ee9ffc16bd"
           }
         },
-        "generated_at": "2026-11-30T19:21:47.758138+00:00",
+        "generated_at": "2026-12-03T10:59:28.032252+00:00",
         "platform": "Linux",
         "provenance": {
           "build_flags": {
@@ -847,17 +887,17 @@
             },
             "flags_hash": "b08a96ecab2b5a95"
           },
-          "collected_at": "2026-11-30T19:21:47.758035+00:00",
+          "collected_at": "2026-12-03T10:59:28.032189+00:00",
           "git": {
-            "dirty": false,
+            "dirty": true,
             "ref": "dev",
-            "sha": "d07af9487f7d77065184dd8faaf49bc9e0e9e830",
-            "short": "d07af9487f"
+            "sha": "ee9ffc16bd295318b0bfd32f8d9edfc2d5bb1579",
+            "short": "ee9ffc16bd"
           },
           "platform": {
             "machine": "x86_64",
             "python": "3.12.3",
-            "release": "6.8.0-147-generic",
+            "release": "6.8.0-151-generic",
             "system": "Linux"
           },
           "submodules": null,
@@ -871,9 +911,9 @@
             "gcc": "gcc (Ubuntu 14.2.0-4ubuntu2~24.04.1) 14.2.0",
             "ninja": "1.11.1"
           },
-          "version": "4.7.0"
+          "version": "4.8.0"
         },
-        "run_id": "audit_gate-d07af9487f-20261130T192147",
+        "run_id": "audit_gate-ee9ffc16bd-20261203T105928",
         "runner": "audit_gate",
         "schema_version": "1.0.0",
         "sections": [
@@ -898,7 +938,7 @@
               {
                 "check_id": "p0__abi_hostile-caller_manifest",
                 "severity": "info",
-                "title": "ABI negative-test manifest counts: exports=210, blocking=0, null=210, zero=203, invalid=208, smoke=210"
+                "title": "ABI negative-test manifest counts: exports=236, blocking=0, null=236, zero=229, invalid=234, smoke=236"
               },
               {
                 "check_id": "p0__abi_hostile-caller_manifest",
@@ -945,8 +985,13 @@
             "findings": [
               {
                 "check_id": "p0__secret-path_change_gate",
+                "severity": "info",
+                "title": "CT secret-bearing surfaces: CHANGELOG.md"
+              },
+              {
+                "check_id": "p0__secret-path_change_gate",
                 "severity": "pass",
-                "title": "No uncommitted changes to evaluate"
+                "title": "Secret-bearing changes have paired documentation updates"
               }
             ],
             "name": "P0: Secret-Path Change Gate",
@@ -979,7 +1024,7 @@
               {
                 "check_id": "p2__audit_test_quality",
                 "severity": "info",
-                "title": "Audit test-quality findings: files=483, critical=0, high=0, medium=0, low=0"
+                "title": "Audit test-quality findings: files=494, critical=0, high=0, medium=0, low=0"
               },
               {
                 "check_id": "p2__audit_test_quality",
@@ -995,7 +1040,7 @@
               {
                 "check_id": "p3__security_patterns",
                 "severity": "pass",
-                "title": "All 807 security patterns preserved"
+                "title": "All 852 security patterns preserved"
               }
             ],
             "name": "P3: Security Patterns",
@@ -1006,7 +1051,7 @@
               {
                 "check_id": "p4__ct_integrity",
                 "severity": "pass",
-                "title": "All 44 CT-routed functions documented"
+                "title": "All 55 CT-routed functions documented"
               }
             ],
             "name": "P4: CT Integrity",
@@ -1027,22 +1072,12 @@
             "findings": [
               {
                 "check_id": "p6__graph_freshness",
-                "severity": "advisory:medium",
-                "title": "2 files modified/deleted since graph build (2026-11-30T19:09:54)"
-              },
-              {
-                "check_id": "p6__graph_freshness",
-                "severity": "info",
-                "title": "MODIFIED: docs/INCIDENT_DRILL_LOG.json"
-              },
-              {
-                "check_id": "p6__graph_freshness",
-                "severity": "info",
-                "title": "MODIFIED: docs/SECURITY_AUTONOMY_KPI.json"
+                "severity": "pass",
+                "title": "Graph is fresh (built: 2026-12-03T10:59:02)"
               }
             ],
             "name": "P6: Graph Freshness",
-            "verdict": "PASS with advisory"
+            "verdict": "PASS"
           },
           {
             "findings": [
@@ -1100,7 +1135,7 @@
               {
                 "check_id": "p8__test_documentation",
                 "severity": "advisory:medium",
-                "title": "72 CTest targets not in TEST_MATRIX.md: ${_name}_shim, bip324_kat_cuda, bip327_keyagg_vectors, bip327_sign_verify_vectors, bip327_tweak_sign"
+                "title": "82 CTest targets not in TEST_MATRIX.md: ${_name}_shim, bip324_kat_cuda, bip327_keyagg_vectors, bip327_sign_verify_vectors, bip327_tweak_sign"
               }
             ],
             "name": "P8: Test Documentation",
@@ -1111,7 +1146,7 @@
               {
                 "check_id": "p9__routing_consistency",
                 "severity": "pass",
-                "title": "ABI routing consistent (44 CT functions)"
+                "title": "ABI routing consistent (55 CT functions)"
               },
               {
                 "check_id": "p9__routing_consistency",
@@ -1226,6 +1261,61 @@
               {
                 "check_id": "p9__routing_consistency",
                 "severity": "info",
+                "title": "ufsecp_bip374_dleq_prove routed CT but calls bip374::GenerateProof(a)"
+              },
+              {
+                "check_id": "p9__routing_consistency",
+                "severity": "info",
+                "title": "ufsecp_bip445_nonce_gen routed CT but calls bip445::NonceGen(rand, secshare)"
+              },
+              {
+                "check_id": "p9__routing_consistency",
+                "severity": "info",
+                "title": "ufsecp_bip445_sign routed CT but calls bip445::Sign(secnonce, secshare)"
+              },
+              {
+                "check_id": "p9__routing_consistency",
+                "severity": "info",
+                "title": "ufsecp_bip445_deterministic_sign routed CT but calls bip445::DeterministicSign(secshare, aux_rand)"
+              },
+              {
+                "check_id": "p9__routing_consistency",
+                "severity": "info",
+                "title": "ufsecp_chilldkg_hostpubkey_gen routed CT but calls chilldkg::HostpubkeyGen(hostseckey)"
+              },
+              {
+                "check_id": "p9__routing_consistency",
+                "severity": "info",
+                "title": "ufsecp_chilldkg_participant_step1 routed CT but calls chilldkg::ParticipantStep1(hostseckey, random)"
+              },
+              {
+                "check_id": "p9__routing_consistency",
+                "severity": "info",
+                "title": "ufsecp_chilldkg_participant_step2 routed CT but calls chilldkg::ParticipantStep2(hostseckey, aux_rand)"
+              },
+              {
+                "check_id": "p9__routing_consistency",
+                "severity": "info",
+                "title": "ufsecp_chilldkg_participant_finalize routed CT but calls chilldkg::ParticipantFinalize(state2: secshare)"
+              },
+              {
+                "check_id": "p9__routing_consistency",
+                "severity": "info",
+                "title": "ufsecp_chilldkg_participant_investigate routed CT but calls chilldkg::ParticipantInvestigate(invdata: secshare, pads)"
+              },
+              {
+                "check_id": "p9__routing_consistency",
+                "severity": "info",
+                "title": "ufsecp_chilldkg_participant_recover routed CT but calls chilldkg::ParticipantRecover(hostseckey)"
+              },
+              {
+                "check_id": "p9__routing_consistency",
+                "severity": "info",
+                "title": "ufsecp_chilldkg_recovery_ack_sign routed CT but calls chilldkg::RecoveryAckSign(hostseckey, aux_rand)"
+              },
+              {
+                "check_id": "p9__routing_consistency",
+                "severity": "info",
                 "title": "ufsecp_coin_hd_derive routed CT but calls coin_hd_derive(coin, xprv, path)"
               },
               {
@@ -1262,7 +1352,7 @@
               {
                 "check_id": "p10__doc-code_pairing",
                 "severity": "pass",
-                "title": "No uncommitted changes"
+                "title": "52 changed files have matching docs"
               }
             ],
             "name": "P10: Doc-Code Pairing",
@@ -1273,12 +1363,12 @@
               {
                 "check_id": "p2__mutation_evidence_freshness",
                 "severity": "info",
-                "title": "Mutation report age: 230.5 days (threshold: 14)"
+                "title": "Mutation report age: 233.2 days (threshold: 14)"
               },
               {
                 "check_id": "p2__mutation_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "Mutation report is stale (230.5 > 14 days) \u2014 rerun recommended"
+                "title": "Mutation report is stale (233.2 > 14 days) \u2014 rerun recommended"
               }
             ],
             "name": "P2: Mutation Evidence Freshness",
@@ -1557,7 +1647,7 @@
               {
                 "check_id": "g-12__source_graph_quality",
                 "severity": "pass",
-                "title": "Source graph \"files\" has 1900 rows (threshold: 200)"
+                "title": "Source graph \"files\" has 1925 rows (threshold: 200)"
               }
             ],
             "name": "G-12: Source Graph Quality",
@@ -1573,22 +1663,22 @@
               {
                 "check_id": "g-13__integration_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "INT-CROSS-LIBSECP [warning]: last_verified 175d ago (> 45d freshness SLO)"
+                "title": "INT-CROSS-LIBSECP [warning]: last_verified 178d ago (> 45d freshness SLO)"
               },
               {
                 "check_id": "g-13__integration_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "INT-DER-BLOCK704789 [warning]: last_verified 170d ago (> 60d freshness SLO)"
+                "title": "INT-DER-BLOCK704789 [warning]: last_verified 173d ago (> 60d freshness SLO)"
               },
               {
                 "check_id": "g-13__integration_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "INT-ECDSA-CACHE-SAMEX [warning]: last_verified 170d ago (> 60d freshness SLO)"
+                "title": "INT-ECDSA-CACHE-SAMEX [warning]: last_verified 173d ago (> 60d freshness SLO)"
               },
               {
                 "check_id": "g-13__integration_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "INT-SCHNORR-VERIFY [warning]: last_verified 170d ago (> 60d freshness SLO)"
+                "title": "INT-SCHNORR-VERIFY [warning]: last_verified 173d ago (> 60d freshness SLO)"
               },
               {
                 "check_id": "g-13__integration_evidence_freshness",
@@ -1640,27 +1730,27 @@
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-ABI-INVALID-INPUT: PRE-ALERT: 12d until campaign evidence stale \u2014 re-run"
+                "title": "FUZZ-ABI-INVALID-INPUT: PRE-ALERT: 9d until campaign evidence stale \u2014 re-run"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-DER-PARSER: PRE-ALERT: 12d until campaign evidence stale \u2014 re-run"
+                "title": "FUZZ-DER-PARSER: PRE-ALERT: 9d until campaign evidence stale \u2014 re-run"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-ECDSA-VERIFY: PRE-ALERT: 12d until campaign evidence stale \u2014 re-run"
+                "title": "FUZZ-ECDSA-VERIFY: PRE-ALERT: 9d until campaign evidence stale \u2014 re-run"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-SCHNORR-VERIFY: PRE-ALERT: 12d until campaign evidence stale \u2014 re-run"
+                "title": "FUZZ-SCHNORR-VERIFY: PRE-ALERT: 9d until campaign evidence stale \u2014 re-run"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-MUSIG2-FROST-STATEFUL [warning]: campaign evidence last_verified 179d ago (> 120d SLO)"
+                "title": "FUZZ-MUSIG2-FROST-STATEFUL [warning]: campaign evidence last_verified 182d ago (> 120d SLO)"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
@@ -1686,22 +1776,22 @@
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "advisory:medium",
-                "title": "GPU-CUDA-PUBLIC-DATA [warning]: last_verified 170d ago (> 90d SLO)"
+                "title": "GPU-CUDA-PUBLIC-DATA [warning]: last_verified 173d ago (> 90d SLO)"
               },
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "advisory:medium",
-                "title": "GPU-OPENCL-PUBLIC-DATA [warning]: last_verified 170d ago (> 90d SLO)"
+                "title": "GPU-OPENCL-PUBLIC-DATA [warning]: last_verified 173d ago (> 90d SLO)"
               },
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "advisory:medium",
-                "title": "GPU-METAL-PUBLIC-DATA [warning]: last_verified 170d ago (> 90d SLO)"
+                "title": "GPU-METAL-PUBLIC-DATA [warning]: last_verified 173d ago (> 90d SLO)"
               },
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "info",
-                "title": "GPU-SCHNORR-SNARK-FALLBACK: documented residual RR-005 (RESIDUAL_RISK_REGISTER.md) \u2014 last_verified 213d ago (past 120d)"
+                "title": "GPU-SCHNORR-SNARK-FALLBACK: documented residual RR-005 (RESIDUAL_RISK_REGISTER.md) \u2014 last_verified 216d ago (past 120d)"
               },
               {
                 "check_id": "g-16__gpu/hardware_evidence",
@@ -1716,7 +1806,7 @@
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "advisory:medium",
-                "title": "GPU-CONTEXT-THREAD-SAFETY [warning]: last_verified 173d ago (> 120d SLO)"
+                "title": "GPU-CONTEXT-THREAD-SAFETY [warning]: last_verified 176d ago (> 120d SLO)"
               }
             ],
             "name": "G-16: GPU/Hardware Evidence",
@@ -1768,21 +1858,21 @@
           }
         ],
         "summary": {
-          "advisory": 77,
+          "advisory": 86,
           "blocking": 0,
-          "info": 57,
+          "info": 67,
           "sections": 34,
           "skipped_sections": 0,
-          "total_findings": 137,
-          "warnings": 20
+          "total_findings": 147,
+          "warnings": 19
         },
         "verdict": "PASS with advisory"
       },
       "passing": true,
       "required": true,
       "returncode": 0,
-      "stderr_sha256": "c3a44954da9ceedfab61aaa4857c3a4130f28f0883bf93287a8dd6bd4d1d53ba",
-      "stdout_sha256": "f4e0599251c63885971245081b9ad156152fb2d95623ba5a748c5d9c7b47052a"
+      "stderr_sha256": "7da8141c3db8b05c47772be1b306ff48ffc26efb961823df48c20d0d078f280f",
+      "stdout_sha256": "7292b65c95d3c73068e22994ab7300be5994a76478e139cf079ac5128aa30162"
     },
     {
       "name": "audit_gap_report_strict",
@@ -2084,13 +2174,13 @@
         "gates_skipped": 0,
         "gates_total": 8,
         "overall_pass": true,
-        "timestamp": "2026-11-30T19:21:58.809019+00:00"
+        "timestamp": "2026-12-03T10:59:36.506207+00:00"
       },
       "passing": true,
       "required": true,
       "returncode": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "stdout_sha256": "bb164117c4a60f08de9c5f3bd4385f7b02fafc5b91c242cd87acebe03d5f9405"
+      "stdout_sha256": "1934804d9176715d78cc3b113665371d43d401a885383007b1eef39a3d428e1e"
     },
     {
       "name": "supply_chain_gate",
@@ -2136,25 +2226,25 @@
         "checks_total": 5,
         "failing_checks": [],
         "overall_pass": true,
-        "timestamp": "2026-11-30T19:21:58.996030+00:00"
+        "timestamp": "2026-12-03T10:59:36.611248+00:00"
       },
       "passing": true,
       "required": true,
       "returncode": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "stdout_sha256": "55b072b90f77378949edb2f6d85bd4e7dbc2fcc4cbf363c2f497d6006376ae72"
+      "stdout_sha256": "279d5f67e4f218095ae54488f6d1f09cb4c6547788c07891aff484c9345e01c5"
     }
   ],
-  "generated_at": "2026-11-30T19:21:59.025397+00:00",
+  "generated_at": "2026-12-03T10:59:36.630764+00:00",
   "git": {
     "branch": "dev",
-    "commit": "d07af9487f7d77065184dd8faaf49bc9e0e9e830",
+    "commit": "ee9ffc16bd295318b0bfd32f8d9edfc2d5bb1579",
     "dirty": true
   },
   "repo_root": "/home/shrek/Secp256k1/Secp256K1fast/libs/UltrafastSecp256k1",
   "runtime": {
     "machine": "x86_64",
-    "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+    "platform": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
     "python": "3.12.3"
   },
   "schema_version": "1.0.0",

@@ -67,7 +67,9 @@ for copied `secp256k1_ecdsa_signature` payloads, including libbitcoin's
 existing ECDSA batch rows:
 `32-byte sighash | 33-byte compressed pubkey | 64-byte opaque
 secp256k1_ecdsa_signature | optional tail`. CUDA, OpenCL, and Metal read the
-strided rows directly, parse the opaque scalar limbs on device, normalize high-S
+strided rows directly, parse the opaque scalar limbs on device (a raw r or s
+>= n is reduced mod n once, as the CPU `opaque_scalar_le` / `Scalar::from_limbs`
+does; zero after the reduction is rejected), normalize high-S
 signatures before verification, and return per-row verdict bytes. This avoids
 bridge-side msg/pub/sig column staging for the packed-row API while preserving
 libsecp-compatible verification semantics. `ufsecp_gpu_ecdsa_verify_lbtc_rows`
