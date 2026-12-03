@@ -1,14 +1,14 @@
 Package: ultrafastsecp256k1
-Version: 4.7.0
+Version: 4.8.0
 Architecture: arm64
 Maintainer: shrec <shrec@users.noreply.github.com>
-Installed-Size: 11392
+Installed-Size: 12730
 Depends: libc6 (>= 2.17)
-Filename: pool/main/ultrafastsecp256k1_4.7.0_arm64.deb
-Size: 8158104
-MD5sum: 72df616d8514a335a2f8e7c9c787b407
-SHA1: 910b9a9ff620f37b284580b0c1e65132cd5d68a8
-SHA256: a0dee0f3daa9d1a21594b563afa0e70e72f2017a411c3eec10780da3c50b7ed0
+Filename: pool/main/ultrafastsecp256k1_4.8.0_arm64.deb
+Size: 9107656
+MD5sum: 65e0108444df0d5a445b58528e8577b0
+SHA1: 2e48f923a2f288b2b6c4f165a67301b0880e1cc8
+SHA256: 67c269d07be0e2960b2b211fde08ac5cdaf8d1e851996e41f344d5b716108a1e
 Section: libs
 Priority: optional
 Homepage: https://github.com/shrec/UltrafastSecp256k1
