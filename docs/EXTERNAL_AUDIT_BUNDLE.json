@@ -200,7 +200,7 @@
           {
             "findings": [
               {
-                "message": "Graph is fresh (built: 2026-12-04T05:31:58)",
+                "message": "Graph is fresh (built: 2026-12-05T13:41:20)",
                 "severity": "PASS"
               }
             ],
@@ -438,11 +438,11 @@
           {
             "findings": [
               {
-                "message": "Mutation report age: 233.9 days (threshold: 14)",
+                "message": "Mutation report age: 235.3 days (threshold: 14)",
                 "severity": "INFO"
               },
               {
-                "message": "Mutation report is stale (233.9 > 14 days) \u2014 rerun recommended",
+                "message": "Mutation report is stale (235.3 > 14 days) \u2014 rerun recommended",
                 "severity": "WARN"
               }
             ],
@@ -690,19 +690,19 @@
                 "severity": "PASS"
               },
               {
-                "message": "INT-CROSS-LIBSECP [warning]: last_verified 179d ago (> 45d freshness SLO)",
+                "message": "INT-CROSS-LIBSECP [warning]: last_verified 180d ago (> 45d freshness SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "INT-DER-BLOCK704789 [warning]: last_verified 174d ago (> 60d freshness SLO)",
+                "message": "INT-DER-BLOCK704789 [warning]: last_verified 175d ago (> 60d freshness SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "INT-ECDSA-CACHE-SAMEX [warning]: last_verified 174d ago (> 60d freshness SLO)",
+                "message": "INT-ECDSA-CACHE-SAMEX [warning]: last_verified 175d ago (> 60d freshness SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "INT-SCHNORR-VERIFY [warning]: last_verified 174d ago (> 60d freshness SLO)",
+                "message": "INT-SCHNORR-VERIFY [warning]: last_verified 175d ago (> 60d freshness SLO)",
                 "severity": "WARN"
               },
               {
@@ -746,23 +746,23 @@
                 "severity": "PASS"
               },
               {
-                "message": "FUZZ-ABI-INVALID-INPUT: PRE-ALERT: 8d until campaign evidence stale \u2014 re-run",
+                "message": "FUZZ-ABI-INVALID-INPUT: PRE-ALERT: 7d until campaign evidence stale \u2014 re-run",
                 "severity": "WARN"
               },
               {
-                "message": "FUZZ-DER-PARSER: PRE-ALERT: 8d until campaign evidence stale \u2014 re-run",
+                "message": "FUZZ-DER-PARSER: PRE-ALERT: 7d until campaign evidence stale \u2014 re-run",
                 "severity": "WARN"
               },
               {
-                "message": "FUZZ-ECDSA-VERIFY: PRE-ALERT: 8d until campaign evidence stale \u2014 re-run",
+                "message": "FUZZ-ECDSA-VERIFY: PRE-ALERT: 7d until campaign evidence stale \u2014 re-run",
                 "severity": "WARN"
               },
               {
-                "message": "FUZZ-SCHNORR-VERIFY: PRE-ALERT: 8d until campaign evidence stale \u2014 re-run",
+                "message": "FUZZ-SCHNORR-VERIFY: PRE-ALERT: 7d until campaign evidence stale \u2014 re-run",
                 "severity": "WARN"
               },
               {
-                "message": "FUZZ-MUSIG2-FROST-STATEFUL [warning]: campaign evidence last_verified 183d ago (> 120d SLO)",
+                "message": "FUZZ-MUSIG2-FROST-STATEFUL [warning]: campaign evidence last_verified 184d ago (> 120d SLO)",
                 "severity": "WARN"
               },
               {
@@ -784,19 +784,19 @@
                 "severity": "PASS"
               },
               {
-                "message": "GPU-CUDA-PUBLIC-DATA [warning]: last_verified 174d ago (> 90d SLO)",
+                "message": "GPU-CUDA-PUBLIC-DATA [warning]: last_verified 175d ago (> 90d SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "GPU-OPENCL-PUBLIC-DATA [warning]: last_verified 174d ago (> 90d SLO)",
+                "message": "GPU-OPENCL-PUBLIC-DATA [warning]: last_verified 175d ago (> 90d SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "GPU-METAL-PUBLIC-DATA [warning]: last_verified 174d ago (> 90d SLO)",
+                "message": "GPU-METAL-PUBLIC-DATA [warning]: last_verified 175d ago (> 90d SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "GPU-SCHNORR-SNARK-FALLBACK: documented residual RR-005 (RESIDUAL_RISK_REGISTER.md) \u2014 last_verified 217d ago (past 120d)",
+                "message": "GPU-SCHNORR-SNARK-FALLBACK: documented residual RR-005 (RESIDUAL_RISK_REGISTER.md) \u2014 last_verified 218d ago (past 120d)",
                 "severity": "INFO"
               },
               {
@@ -808,7 +808,7 @@
                 "severity": "INFO"
               },
               {
-                "message": "GPU-CONTEXT-THREAD-SAFETY [warning]: last_verified 177d ago (> 120d SLO)",
+                "message": "GPU-CONTEXT-THREAD-SAFETY [warning]: last_verified 178d ago (> 120d SLO)",
                 "severity": "WARN"
               }
             ],
@@ -862,28 +862,28 @@
           "value": {
             "dirty": false,
             "ref": "dev",
-            "sha": "9789e74e53023bd725d5fed0dfe111fe34204497",
-            "short": "9789e74e53"
+            "sha": "3965d694ce9771dadd6b1dc8ba6259ede4da5c17",
+            "short": "3965d694ce"
           }
         },
-        "generated_at": "2026-12-04T05:33:53.285472+00:00",
+        "generated_at": "2026-12-05T13:43:42.484872+00:00",
         "platform": "Linux",
         "provenance": {
           "build_flags": {
             "available": false,
             "reason": "no CMakeCache.txt found"
           },
-          "collected_at": "2026-12-04T05:33:53.285393+00:00",
+          "collected_at": "2026-12-05T13:43:42.484798+00:00",
           "git": {
             "dirty": false,
             "ref": "dev",
-            "sha": "9789e74e53023bd725d5fed0dfe111fe34204497",
-            "short": "9789e74e53"
+            "sha": "3965d694ce9771dadd6b1dc8ba6259ede4da5c17",
+            "short": "3965d694ce"
           },
           "platform": {
             "machine": "x86_64",
             "python": "3.12.16",
-            "release": "7.0.0-1018-aws",
+            "release": "7.0.0-1020-azure",
             "system": "Linux"
           },
           "submodules": null,
@@ -899,7 +899,7 @@
           },
           "version": "4.8.0"
         },
-        "run_id": "audit_gate-9789e74e53-20261204T053353",
+        "run_id": "audit_gate-3965d694ce-20261205T134342",
         "runner": "audit_gate",
         "schema_version": "1.0.0",
         "sections": [
@@ -1054,7 +1054,7 @@
               {
                 "check_id": "p6__graph_freshness",
                 "severity": "pass",
-                "title": "Graph is fresh (built: 2026-12-04T05:31:58)"
+                "title": "Graph is fresh (built: 2026-12-05T13:41:20)"
               }
             ],
             "name": "P6: Graph Freshness",
@@ -1344,12 +1344,12 @@
               {
                 "check_id": "p2__mutation_evidence_freshness",
                 "severity": "info",
-                "title": "Mutation report age: 233.9 days (threshold: 14)"
+                "title": "Mutation report age: 235.3 days (threshold: 14)"
               },
               {
                 "check_id": "p2__mutation_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "Mutation report is stale (233.9 > 14 days) \u2014 rerun recommended"
+                "title": "Mutation report is stale (235.3 > 14 days) \u2014 rerun recommended"
               }
             ],
             "name": "P2: Mutation Evidence Freshness",
@@ -1644,22 +1644,22 @@
               {
                 "check_id": "g-13__integration_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "INT-CROSS-LIBSECP [warning]: last_verified 179d ago (> 45d freshness SLO)"
+                "title": "INT-CROSS-LIBSECP [warning]: last_verified 180d ago (> 45d freshness SLO)"
               },
               {
                 "check_id": "g-13__integration_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "INT-DER-BLOCK704789 [warning]: last_verified 174d ago (> 60d freshness SLO)"
+                "title": "INT-DER-BLOCK704789 [warning]: last_verified 175d ago (> 60d freshness SLO)"
               },
               {
                 "check_id": "g-13__integration_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "INT-ECDSA-CACHE-SAMEX [warning]: last_verified 174d ago (> 60d freshness SLO)"
+                "title": "INT-ECDSA-CACHE-SAMEX [warning]: last_verified 175d ago (> 60d freshness SLO)"
               },
               {
                 "check_id": "g-13__integration_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "INT-SCHNORR-VERIFY [warning]: last_verified 174d ago (> 60d freshness SLO)"
+                "title": "INT-SCHNORR-VERIFY [warning]: last_verified 175d ago (> 60d freshness SLO)"
               },
               {
                 "check_id": "g-13__integration_evidence_freshness",
@@ -1711,27 +1711,27 @@
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-ABI-INVALID-INPUT: PRE-ALERT: 8d until campaign evidence stale \u2014 re-run"
+                "title": "FUZZ-ABI-INVALID-INPUT: PRE-ALERT: 7d until campaign evidence stale \u2014 re-run"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-DER-PARSER: PRE-ALERT: 8d until campaign evidence stale \u2014 re-run"
+                "title": "FUZZ-DER-PARSER: PRE-ALERT: 7d until campaign evidence stale \u2014 re-run"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-ECDSA-VERIFY: PRE-ALERT: 8d until campaign evidence stale \u2014 re-run"
+                "title": "FUZZ-ECDSA-VERIFY: PRE-ALERT: 7d until campaign evidence stale \u2014 re-run"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-SCHNORR-VERIFY: PRE-ALERT: 8d until campaign evidence stale \u2014 re-run"
+                "title": "FUZZ-SCHNORR-VERIFY: PRE-ALERT: 7d until campaign evidence stale \u2014 re-run"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-MUSIG2-FROST-STATEFUL [warning]: campaign evidence last_verified 183d ago (> 120d SLO)"
+                "title": "FUZZ-MUSIG2-FROST-STATEFUL [warning]: campaign evidence last_verified 184d ago (> 120d SLO)"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
@@ -1757,22 +1757,22 @@
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "advisory:medium",
-                "title": "GPU-CUDA-PUBLIC-DATA [warning]: last_verified 174d ago (> 90d SLO)"
+                "title": "GPU-CUDA-PUBLIC-DATA [warning]: last_verified 175d ago (> 90d SLO)"
               },
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "advisory:medium",
-                "title": "GPU-OPENCL-PUBLIC-DATA [warning]: last_verified 174d ago (> 90d SLO)"
+                "title": "GPU-OPENCL-PUBLIC-DATA [warning]: last_verified 175d ago (> 90d SLO)"
               },
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "advisory:medium",
-                "title": "GPU-METAL-PUBLIC-DATA [warning]: last_verified 174d ago (> 90d SLO)"
+                "title": "GPU-METAL-PUBLIC-DATA [warning]: last_verified 175d ago (> 90d SLO)"
               },
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "info",
-                "title": "GPU-SCHNORR-SNARK-FALLBACK: documented residual RR-005 (RESIDUAL_RISK_REGISTER.md) \u2014 last_verified 217d ago (past 120d)"
+                "title": "GPU-SCHNORR-SNARK-FALLBACK: documented residual RR-005 (RESIDUAL_RISK_REGISTER.md) \u2014 last_verified 218d ago (past 120d)"
               },
               {
                 "check_id": "g-16__gpu/hardware_evidence",
@@ -1787,7 +1787,7 @@
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "advisory:medium",
-                "title": "GPU-CONTEXT-THREAD-SAFETY [warning]: last_verified 177d ago (> 120d SLO)"
+                "title": "GPU-CONTEXT-THREAD-SAFETY [warning]: last_verified 178d ago (> 120d SLO)"
               }
             ],
             "name": "G-16: GPU/Hardware Evidence",
@@ -1852,8 +1852,8 @@
       "passing": true,
       "required": true,
       "returncode": 0,
-      "stderr_sha256": "13637fc755b03d88c6f75ff2003de09874e5dbd93c84cd0d61cf29ebeb548d6e",
-      "stdout_sha256": "43408d9be338a95166b1c96fbadc7866d10d4407c15bce56bd76c232502c9d05"
+      "stderr_sha256": "2dd1dbe34d8d5dc1b97c79c0593c5ff7d416cdcfc4a474137e53090023d6d522",
+      "stdout_sha256": "82b31c339461b42483ca5e7ac3070890d8d44f1da85fddeb7e403ed5642cf597"
     },
     {
       "name": "audit_gap_report_strict",
@@ -2155,13 +2155,13 @@
         "gates_skipped": 0,
         "gates_total": 8,
         "overall_pass": true,
-        "timestamp": "2026-12-04T05:33:55.690197+00:00"
+        "timestamp": "2026-12-05T13:43:45.918272+00:00"
       },
       "passing": true,
       "required": true,
       "returncode": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "stdout_sha256": "803a95cf9079e4e9e48cba326329c4f78861328e30f9b91af604a8a69e342d58"
+      "stdout_sha256": "bb6ee0d776eff1d9f9213cf0966085682b7279e95a1a9c3842376c59beb2abac"
     },
     {
       "name": "supply_chain_gate",
@@ -2207,25 +2207,25 @@
         "checks_total": 5,
         "failing_checks": [],
         "overall_pass": true,
-        "timestamp": "2026-12-04T05:33:55.727083+00:00"
+        "timestamp": "2026-12-05T13:43:45.968043+00:00"
       },
       "passing": true,
       "required": true,
       "returncode": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "stdout_sha256": "2474917ecf4a2d6d9e80663cfa9f92bcbae388c12f3c787d13650c8a7b1c9666"
+      "stdout_sha256": "9f0550b7aaaf18b5f85254b57883223e81a968444773b7642a6bb5e00bb5b1cf"
     }
   ],
-  "generated_at": "2026-12-04T05:33:55.741893+00:00",
+  "generated_at": "2026-12-05T13:43:45.990701+00:00",
   "git": {
     "branch": "dev",
-    "commit": "9789e74e53023bd725d5fed0dfe111fe34204497",
+    "commit": "3965d694ce9771dadd6b1dc8ba6259ede4da5c17",
     "dirty": true
   },
   "repo_root": "/home/runner/work/UltrafastSecp256k1/UltrafastSecp256k1",
   "runtime": {
     "machine": "x86_64",
-    "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
     "python": "3.12.16"
   },
   "schema_version": "1.0.0",
