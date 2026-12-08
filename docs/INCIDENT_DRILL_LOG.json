@@ -1,10 +1,10 @@
 {
-  "timestamp": "2026-12-07T16:07:08.062156+00:00",
-  "commit": "7c55ce9169ffb59cc06ef9941196a37edbd68c1d",
+  "timestamp": "2026-12-08T15:52:56.347888+00:00",
+  "commit": "38510e44c1939d14f437e96bf8288ca30f9cb762",
   "overall_pass": true,
   "drills_total": 3,
   "drills_passed": 3,
-  "drill_response_time_seconds": 0.36,
+  "drill_response_time_seconds": 0.34,
   "injections": [
     {
       "drill": "key_compromise",
@@ -36,7 +36,7 @@
       "injected_fault": "known-weak / out-of-range private keys (zero, n, n+1, all-ones)",
       "detection_gate": "ufsecp pubkey() ABI boundary (strict scalar parse)",
       "detected": true,
-      "elapsed_seconds": 0.33,
+      "elapsed_seconds": 0.31,
       "weak_keys_tested": 4,
       "results": [
         {
