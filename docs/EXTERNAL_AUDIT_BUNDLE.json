@@ -200,7 +200,7 @@
           {
             "findings": [
               {
-                "message": "Graph is fresh (built: 2026-12-10T04:44:22)",
+                "message": "Graph is fresh (built: 2026-12-11T04:42:40)",
                 "severity": "PASS"
               }
             ],
@@ -438,11 +438,11 @@
           {
             "findings": [
               {
-                "message": "Mutation report age: 239.9 days (threshold: 14)",
+                "message": "Mutation report age: 240.9 days (threshold: 14)",
                 "severity": "INFO"
               },
               {
-                "message": "Mutation report is stale (239.9 > 14 days) \u2014 rerun recommended",
+                "message": "Mutation report is stale (240.9 > 14 days) \u2014 rerun recommended",
                 "severity": "WARN"
               }
             ],
@@ -526,80 +526,160 @@
                 "severity": "PASS"
               },
               {
+                "message": "P21-CORE: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
+              },
+              {
                 "message": "G-1: gated by --threat-model (registered)",
                 "severity": "PASS"
+              },
+              {
+                "message": "G-1: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
               },
               {
                 "message": "G-2: presence-gated (1 artifact(s))",
                 "severity": "PASS"
               },
               {
+                "message": "G-2: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
+              },
+              {
                 "message": "G-3: documented residual (tracked in RESIDUAL_RISK_REGISTER.md)",
                 "severity": "PASS"
+              },
+              {
+                "message": "G-3: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
               },
               {
                 "message": "G-4: presence-gated (1 artifact(s))",
                 "severity": "PASS"
               },
               {
+                "message": "G-4: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
+              },
+              {
                 "message": "G-5: gated by --spec-traceability (registered)",
                 "severity": "PASS"
+              },
+              {
+                "message": "G-5: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
               },
               {
                 "message": "G-6: presence-gated (1 artifact(s))",
                 "severity": "PASS"
               },
               {
+                "message": "G-6: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
+              },
+              {
                 "message": "G-7: gated by script ci/multi_ci_repro_check.py",
                 "severity": "PASS"
+              },
+              {
+                "message": "G-7: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
               },
               {
                 "message": "G-8: gated by --ct-tool-agreement (registered)",
                 "severity": "PASS"
               },
               {
+                "message": "G-8: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
+              },
+              {
                 "message": "G-9: presence-gated (1 artifact(s))",
                 "severity": "PASS"
+              },
+              {
+                "message": "G-9: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
               },
               {
                 "message": "G-9b: gated by --exploit-traceability (registered)",
                 "severity": "PASS"
               },
               {
+                "message": "G-9b: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
+              },
+              {
                 "message": "G-10: gated by --disclosure-sla (registered)",
                 "severity": "PASS"
+              },
+              {
+                "message": "G-10: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
               },
               {
                 "message": "G-13: gated by --integration-evidence (registered)",
                 "severity": "PASS"
               },
               {
+                "message": "G-13: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
+              },
+              {
                 "message": "G-14: gated by --ct-evidence-status (registered)",
                 "severity": "PASS"
+              },
+              {
+                "message": "G-14: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
               },
               {
                 "message": "G-15: gated by --fuzz-campaign-status (registered)",
                 "severity": "PASS"
               },
               {
+                "message": "G-15: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
+              },
+              {
                 "message": "G-16: gated by --gpu-hardware-evidence (registered)",
                 "severity": "PASS"
+              },
+              {
+                "message": "G-16: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
               },
               {
                 "message": "G-17: gated by script ci/check_bench_target_context.py",
                 "severity": "PASS"
               },
               {
+                "message": "G-17: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
+              },
+              {
                 "message": "G-18: gated by --research-signal-matrix (registered)",
                 "severity": "PASS"
+              },
+              {
+                "message": "G-18: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
               },
               {
                 "message": "G-19: gated by --evidence-refresh-coverage (registered)",
                 "severity": "PASS"
               },
               {
+                "message": "G-19: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
+              },
+              {
                 "message": "G-20: gated by --package-provenance-binding (registered)",
                 "severity": "PASS"
+              },
+              {
+                "message": "G-20: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon",
+                "severity": "WARN"
               },
               {
                 "message": "G-21: gated by --libbitcoin-perf-matrix (registered)",
@@ -690,19 +770,19 @@
                 "severity": "PASS"
               },
               {
-                "message": "INT-CROSS-LIBSECP [warning]: last_verified 185d ago (> 45d freshness SLO)",
+                "message": "INT-CROSS-LIBSECP [warning]: last_verified 186d ago (> 45d freshness SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "INT-DER-BLOCK704789 [warning]: last_verified 180d ago (> 60d freshness SLO)",
+                "message": "INT-DER-BLOCK704789 [warning]: last_verified 181d ago (> 60d freshness SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "INT-ECDSA-CACHE-SAMEX [warning]: last_verified 180d ago (> 60d freshness SLO)",
+                "message": "INT-ECDSA-CACHE-SAMEX [warning]: last_verified 181d ago (> 60d freshness SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "INT-SCHNORR-VERIFY [warning]: last_verified 180d ago (> 60d freshness SLO)",
+                "message": "INT-SCHNORR-VERIFY [warning]: last_verified 181d ago (> 60d freshness SLO)",
                 "severity": "WARN"
               },
               {
@@ -746,23 +826,23 @@
                 "severity": "PASS"
               },
               {
-                "message": "FUZZ-ABI-INVALID-INPUT: PRE-ALERT: 2d until campaign evidence stale \u2014 re-run",
+                "message": "FUZZ-ABI-INVALID-INPUT: PRE-ALERT: 1d until campaign evidence stale \u2014 re-run",
                 "severity": "WARN"
               },
               {
-                "message": "FUZZ-DER-PARSER: PRE-ALERT: 2d until campaign evidence stale \u2014 re-run",
+                "message": "FUZZ-DER-PARSER: PRE-ALERT: 1d until campaign evidence stale \u2014 re-run",
                 "severity": "WARN"
               },
               {
-                "message": "FUZZ-ECDSA-VERIFY: PRE-ALERT: 2d until campaign evidence stale \u2014 re-run",
+                "message": "FUZZ-ECDSA-VERIFY: PRE-ALERT: 1d until campaign evidence stale \u2014 re-run",
                 "severity": "WARN"
               },
               {
-                "message": "FUZZ-SCHNORR-VERIFY: PRE-ALERT: 2d until campaign evidence stale \u2014 re-run",
+                "message": "FUZZ-SCHNORR-VERIFY: PRE-ALERT: 1d until campaign evidence stale \u2014 re-run",
                 "severity": "WARN"
               },
               {
-                "message": "FUZZ-MUSIG2-FROST-STATEFUL [warning]: campaign evidence last_verified 189d ago (> 120d SLO)",
+                "message": "FUZZ-MUSIG2-FROST-STATEFUL [warning]: campaign evidence last_verified 190d ago (> 120d SLO)",
                 "severity": "WARN"
               },
               {
@@ -784,19 +864,19 @@
                 "severity": "PASS"
               },
               {
-                "message": "GPU-CUDA-PUBLIC-DATA [warning]: last_verified 180d ago (> 90d SLO)",
+                "message": "GPU-CUDA-PUBLIC-DATA [warning]: last_verified 181d ago (> 90d SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "GPU-OPENCL-PUBLIC-DATA [warning]: last_verified 180d ago (> 90d SLO)",
+                "message": "GPU-OPENCL-PUBLIC-DATA [warning]: last_verified 181d ago (> 90d SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "GPU-METAL-PUBLIC-DATA [warning]: last_verified 180d ago (> 90d SLO)",
+                "message": "GPU-METAL-PUBLIC-DATA [warning]: last_verified 181d ago (> 90d SLO)",
                 "severity": "WARN"
               },
               {
-                "message": "GPU-SCHNORR-SNARK-FALLBACK: documented residual RR-005 (RESIDUAL_RISK_REGISTER.md) \u2014 last_verified 223d ago (past 120d)",
+                "message": "GPU-SCHNORR-SNARK-FALLBACK: documented residual RR-005 (RESIDUAL_RISK_REGISTER.md) \u2014 last_verified 224d ago (past 120d)",
                 "severity": "INFO"
               },
               {
@@ -808,7 +888,7 @@
                 "severity": "INFO"
               },
               {
-                "message": "GPU-CONTEXT-THREAD-SAFETY [warning]: last_verified 183d ago (> 120d SLO)",
+                "message": "GPU-CONTEXT-THREAD-SAFETY [warning]: last_verified 184d ago (> 120d SLO)",
                 "severity": "WARN"
               }
             ],
@@ -862,28 +942,28 @@
           "value": {
             "dirty": false,
             "ref": "dev",
-            "sha": "c53701fc49791b5580f700ec731d6ec89c2b5a43",
-            "short": "c53701fc49"
+            "sha": "a8ac4fba49ead5e35c929639ee84075bf89f497e",
+            "short": "a8ac4fba49"
           }
         },
-        "generated_at": "2026-12-10T04:46:16.385022+00:00",
+        "generated_at": "2026-12-11T04:44:08.964473+00:00",
         "platform": "Linux",
         "provenance": {
           "build_flags": {
             "available": false,
             "reason": "no CMakeCache.txt found"
           },
-          "collected_at": "2026-12-10T04:46:16.384956+00:00",
+          "collected_at": "2026-12-11T04:44:08.964393+00:00",
           "git": {
             "dirty": false,
             "ref": "dev",
-            "sha": "c53701fc49791b5580f700ec731d6ec89c2b5a43",
-            "short": "c53701fc49"
+            "sha": "a8ac4fba49ead5e35c929639ee84075bf89f497e",
+            "short": "a8ac4fba49"
           },
           "platform": {
             "machine": "x86_64",
             "python": "3.12.16",
-            "release": "7.0.0-1018-aws",
+            "release": "7.0.0-1020-azure",
             "system": "Linux"
           },
           "submodules": null,
@@ -899,7 +979,7 @@
           },
           "version": "4.8.0"
         },
-        "run_id": "audit_gate-c53701fc49-20261210T044616",
+        "run_id": "audit_gate-a8ac4fba49-20261211T044408",
         "runner": "audit_gate",
         "schema_version": "1.0.0",
         "sections": [
@@ -1054,7 +1134,7 @@
               {
                 "check_id": "p6__graph_freshness",
                 "severity": "pass",
-                "title": "Graph is fresh (built: 2026-12-10T04:44:22)"
+                "title": "Graph is fresh (built: 2026-12-11T04:42:40)"
               }
             ],
             "name": "P6: Graph Freshness",
@@ -1344,12 +1424,12 @@
               {
                 "check_id": "p2__mutation_evidence_freshness",
                 "severity": "info",
-                "title": "Mutation report age: 239.9 days (threshold: 14)"
+                "title": "Mutation report age: 240.9 days (threshold: 14)"
               },
               {
                 "check_id": "p2__mutation_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "Mutation report is stale (239.9 > 14 days) \u2014 rerun recommended"
+                "title": "Mutation report is stale (240.9 > 14 days) \u2014 rerun recommended"
               }
             ],
             "name": "P2: Mutation Evidence Freshness",
@@ -1444,8 +1524,18 @@
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "P21-CORE: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
                 "severity": "pass",
                 "title": "G-1: gated by --threat-model (registered)"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-1: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
@@ -1454,8 +1544,18 @@
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-2: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
                 "severity": "pass",
                 "title": "G-3: documented residual (tracked in RESIDUAL_RISK_REGISTER.md)"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-3: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
@@ -1464,8 +1564,18 @@
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-4: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
                 "severity": "pass",
                 "title": "G-5: gated by --spec-traceability (registered)"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-5: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
@@ -1474,8 +1584,18 @@
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-6: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
                 "severity": "pass",
                 "title": "G-7: gated by script ci/multi_ci_repro_check.py"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-7: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
@@ -1484,8 +1604,18 @@
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-8: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
                 "severity": "pass",
                 "title": "G-9: presence-gated (1 artifact(s))"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-9: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
@@ -1494,8 +1624,18 @@
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-9b: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
                 "severity": "pass",
                 "title": "G-10: gated by --disclosure-sla (registered)"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-10: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
@@ -1504,8 +1644,18 @@
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-13: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
                 "severity": "pass",
                 "title": "G-14: gated by --ct-evidence-status (registered)"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-14: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
@@ -1514,8 +1664,18 @@
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-15: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
                 "severity": "pass",
                 "title": "G-16: gated by --gpu-hardware-evidence (registered)"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-16: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
@@ -1524,8 +1684,18 @@
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-17: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
                 "severity": "pass",
                 "title": "G-18: gated by --research-signal-matrix (registered)"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-18: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
@@ -1534,8 +1704,18 @@
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-19: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
                 "severity": "pass",
                 "title": "G-20: gated by --package-provenance-binding (registered)"
+              },
+              {
+                "check_id": "p21__external-audit_replacement_gate",
+                "severity": "advisory:medium",
+                "title": "G-20: last_verified 2026-06-13 is 181d old (> 180d) \u2014 re-verify soon"
               },
               {
                 "check_id": "p21__external-audit_replacement_gate",
@@ -1544,7 +1724,7 @@
               }
             ],
             "name": "P21: External-Audit Replacement Gate",
-            "verdict": "PASS"
+            "verdict": "PASS with advisory"
           },
           {
             "findings": [
@@ -1644,22 +1824,22 @@
               {
                 "check_id": "g-13__integration_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "INT-CROSS-LIBSECP [warning]: last_verified 185d ago (> 45d freshness SLO)"
+                "title": "INT-CROSS-LIBSECP [warning]: last_verified 186d ago (> 45d freshness SLO)"
               },
               {
                 "check_id": "g-13__integration_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "INT-DER-BLOCK704789 [warning]: last_verified 180d ago (> 60d freshness SLO)"
+                "title": "INT-DER-BLOCK704789 [warning]: last_verified 181d ago (> 60d freshness SLO)"
               },
               {
                 "check_id": "g-13__integration_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "INT-ECDSA-CACHE-SAMEX [warning]: last_verified 180d ago (> 60d freshness SLO)"
+                "title": "INT-ECDSA-CACHE-SAMEX [warning]: last_verified 181d ago (> 60d freshness SLO)"
               },
               {
                 "check_id": "g-13__integration_evidence_freshness",
                 "severity": "advisory:medium",
-                "title": "INT-SCHNORR-VERIFY [warning]: last_verified 180d ago (> 60d freshness SLO)"
+                "title": "INT-SCHNORR-VERIFY [warning]: last_verified 181d ago (> 60d freshness SLO)"
               },
               {
                 "check_id": "g-13__integration_evidence_freshness",
@@ -1711,27 +1891,27 @@
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-ABI-INVALID-INPUT: PRE-ALERT: 2d until campaign evidence stale \u2014 re-run"
+                "title": "FUZZ-ABI-INVALID-INPUT: PRE-ALERT: 1d until campaign evidence stale \u2014 re-run"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-DER-PARSER: PRE-ALERT: 2d until campaign evidence stale \u2014 re-run"
+                "title": "FUZZ-DER-PARSER: PRE-ALERT: 1d until campaign evidence stale \u2014 re-run"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-ECDSA-VERIFY: PRE-ALERT: 2d until campaign evidence stale \u2014 re-run"
+                "title": "FUZZ-ECDSA-VERIFY: PRE-ALERT: 1d until campaign evidence stale \u2014 re-run"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-SCHNORR-VERIFY: PRE-ALERT: 2d until campaign evidence stale \u2014 re-run"
+                "title": "FUZZ-SCHNORR-VERIFY: PRE-ALERT: 1d until campaign evidence stale \u2014 re-run"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
                 "severity": "advisory:medium",
-                "title": "FUZZ-MUSIG2-FROST-STATEFUL [warning]: campaign evidence last_verified 189d ago (> 120d SLO)"
+                "title": "FUZZ-MUSIG2-FROST-STATEFUL [warning]: campaign evidence last_verified 190d ago (> 120d SLO)"
               },
               {
                 "check_id": "g-15__fuzz_campaign_evidence",
@@ -1757,22 +1937,22 @@
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "advisory:medium",
-                "title": "GPU-CUDA-PUBLIC-DATA [warning]: last_verified 180d ago (> 90d SLO)"
+                "title": "GPU-CUDA-PUBLIC-DATA [warning]: last_verified 181d ago (> 90d SLO)"
               },
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "advisory:medium",
-                "title": "GPU-OPENCL-PUBLIC-DATA [warning]: last_verified 180d ago (> 90d SLO)"
+                "title": "GPU-OPENCL-PUBLIC-DATA [warning]: last_verified 181d ago (> 90d SLO)"
               },
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "advisory:medium",
-                "title": "GPU-METAL-PUBLIC-DATA [warning]: last_verified 180d ago (> 90d SLO)"
+                "title": "GPU-METAL-PUBLIC-DATA [warning]: last_verified 181d ago (> 90d SLO)"
               },
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "info",
-                "title": "GPU-SCHNORR-SNARK-FALLBACK: documented residual RR-005 (RESIDUAL_RISK_REGISTER.md) \u2014 last_verified 223d ago (past 120d)"
+                "title": "GPU-SCHNORR-SNARK-FALLBACK: documented residual RR-005 (RESIDUAL_RISK_REGISTER.md) \u2014 last_verified 224d ago (past 120d)"
               },
               {
                 "check_id": "g-16__gpu/hardware_evidence",
@@ -1787,7 +1967,7 @@
               {
                 "check_id": "g-16__gpu/hardware_evidence",
                 "severity": "advisory:medium",
-                "title": "GPU-CONTEXT-THREAD-SAFETY [warning]: last_verified 183d ago (> 120d SLO)"
+                "title": "GPU-CONTEXT-THREAD-SAFETY [warning]: last_verified 184d ago (> 120d SLO)"
               }
             ],
             "name": "G-16: GPU/Hardware Evidence",
@@ -1839,21 +2019,21 @@
           }
         ],
         "summary": {
-          "advisory": 85,
+          "advisory": 105,
           "blocking": 0,
           "info": 66,
           "sections": 34,
           "skipped_sections": 0,
-          "total_findings": 146,
-          "warnings": 19
+          "total_findings": 166,
+          "warnings": 39
         },
         "verdict": "PASS with advisory"
       },
       "passing": true,
       "required": true,
       "returncode": 0,
-      "stderr_sha256": "235b1872dd825e1119d1edae41ed0cf60a6385f31366c135a9f5150b762c353b",
-      "stdout_sha256": "14d8b8db21be821a44375d172cbf12017dc75cd61714f5b60665b65e217703fb"
+      "stderr_sha256": "a8c5d41c74c318fdae92d11d007f30b8bab504ce466c426a08161abc587be5f2",
+      "stdout_sha256": "c596c579df9991777f3c990da1219825e14ca1186a5d39780081ca8634771be7"
     },
     {
       "name": "audit_gap_report_strict",
@@ -2155,13 +2335,13 @@
         "gates_skipped": 0,
         "gates_total": 8,
         "overall_pass": true,
-        "timestamp": "2026-12-10T04:46:18.804582+00:00"
+        "timestamp": "2026-12-11T04:44:11.479343+00:00"
       },
       "passing": true,
       "required": true,
       "returncode": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "stdout_sha256": "3e3ceb34982c4c1a08b374024ac4d8266558c09cb608d86d5783cb722e31a591"
+      "stdout_sha256": "7c24bdbb64fde85b15ef8200b6f99a31e421cb48342e8032de91d6e15914b61c"
     },
     {
       "name": "supply_chain_gate",
@@ -2207,25 +2387,25 @@
         "checks_total": 5,
         "failing_checks": [],
         "overall_pass": true,
-        "timestamp": "2026-12-10T04:46:18.841066+00:00"
+        "timestamp": "2026-12-11T04:44:11.516768+00:00"
       },
       "passing": true,
       "required": true,
       "returncode": 0,
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "stdout_sha256": "422d13ae271bca0a0d1573bef8309b1d97b830b423d48084591c0d6ac0dd6b2c"
+      "stdout_sha256": "b0311dbdf40662d5dd0d32752b26c9d337d1d2ddf16918a465f52e561679a0ed"
     }
   ],
-  "generated_at": "2026-12-10T04:46:18.855213+00:00",
+  "generated_at": "2026-12-11T04:44:11.534710+00:00",
   "git": {
     "branch": "dev",
-    "commit": "c53701fc49791b5580f700ec731d6ec89c2b5a43",
+    "commit": "a8ac4fba49ead5e35c929639ee84075bf89f497e",
     "dirty": true
   },
   "repo_root": "/home/runner/work/UltrafastSecp256k1/UltrafastSecp256k1",
   "runtime": {
     "machine": "x86_64",
-    "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
     "python": "3.12.16"
   },
   "schema_version": "1.0.0",
