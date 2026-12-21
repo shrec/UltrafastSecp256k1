@@ -81,7 +81,7 @@ jobs:
         sudo apt-get install -y -qq ninja-build cmake ccache
 
     - name: ccache
-      uses: hendrikmuhs/ccache-action@5ebbd400eff9e74630f759d94ddd7b6c26299639 # v1.2
+      uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2
       with:
         key: bench-regression-${{ runner.os }}
 
