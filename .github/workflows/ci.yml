@@ -933,7 +933,7 @@ jobs:
         # validation enabled, but do not fail the build on Codecov-side key or
         # service availability problems during upload.
         continue-on-error: true
-        uses: codecov/codecov-action@671740ac38dd9b0130fbe1cec585b89eea48d3de # v5
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v5
         with:
           files: coverage.lcov
           flags: cpu
